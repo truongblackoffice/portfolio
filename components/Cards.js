@@ -130,9 +130,10 @@ export function QuizCard({ q }) {
       </h3>
       {q.description && <p className="muted grow" style={{ fontSize: ".92rem" }}>{q.description}</p>}
       <div className="chips">{(q.tags || []).map((t) => <span className="chip" key={t}>#{t}</span>)}</div>
-      <div className="qrow" style={{ gap: 8, marginTop: 6 }}>
+      <div className="qrow" style={{ gap: 8, marginTop: 6, flexWrap: "wrap" }}>
         <Link className="btn btn-primary btn-sm" href={`/quiz/${q.id}`}>Làm bài</Link>
         <Link className="btn btn-ghost btn-sm" href={`/quiz/${q.id}?mode=study`}>📖 Lời giải</Link>
+        <Link className="btn btn-ghost btn-sm" href={`/quiz/${q.id}?mode=study&print=1`}>🖨️ In đề</Link>
       </div>
     </div>
   );

@@ -680,18 +680,496 @@ textarea { min-height: 120px; resize: vertical; }
 .toast-item.error { border-left: 4px solid #ef4444; }
 .toast-item.info { border-left: 4px solid #3b82f6; }
 
-/* Print Styles */
-@media print {
-  body {
-    background: #fff !important;
-    color: #000 !important;
+/* ==========================================================================
+   QUIZ PRINT MODAL & A4 PRINT SHEET
+   ========================================================================== */
+#quiz-print-portal {
+  display: none;
+}
+
+.qprint-modal {
+  width: min(1120px, 100%);
+  max-height: 92vh;
+  border-radius: 20px;
+  border: 1px solid var(--glass-border);
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  padding: 20px 22px;
+  gap: 16px;
+}
+
+.qprint-modal-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding-bottom: 12px;
+  border-bottom: 1px solid var(--glass-border);
+}
+
+.qprint-modal-grid {
+  display: grid;
+  grid-template-columns: 350px 1fr;
+  gap: 20px;
+  min-height: 0;
+  flex: 1;
+  overflow: hidden;
+}
+
+.qprint-controls {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  overflow-y: auto;
+  padding-right: 4px;
+}
+
+.qprint-group {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.qprint-group-label {
+  font-size: 0.82rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--muted);
+}
+
+.qprint-mode-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.qprint-mode-btn {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  text-align: left;
+  padding: 10px 12px;
+  border-radius: 12px;
+  border: 1px solid var(--glass-border);
+  background: var(--glass);
+  color: var(--text);
+  cursor: pointer;
+  transition: border-color 0.2s, background 0.2s;
+}
+
+.qprint-mode-btn:hover {
+  border-color: var(--primary);
+}
+
+.qprint-mode-btn.active {
+  border-color: var(--primary);
+  background: hsla(262 90% 68% / 0.14);
+}
+
+.qprint-mode-ico {
+  font-size: 1.25rem;
+  line-height: 1.2;
+  flex-shrink: 0;
+}
+
+.qprint-mode-btn b {
+  display: block;
+  font-size: 0.9rem;
+  margin-bottom: 2px;
+}
+
+.qprint-mode-btn small {
+  display: block;
+  font-size: 0.78rem;
+  color: var(--muted);
+  line-height: 1.35;
+}
+
+.qprint-seg-row {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.qprint-seg {
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: 1fr;
+  gap: 6px;
+}
+
+.qprint-seg button {
+  padding: 7px 8px;
+  font-size: 0.78rem;
+  font-weight: 600;
+  border-radius: 10px;
+  border: 1px solid var(--glass-border);
+  background: var(--glass);
+  color: var(--muted);
+  cursor: pointer;
+  transition: all 0.18s;
+}
+
+.qprint-seg button.on {
+  border-color: var(--primary);
+  background: hsla(262 90% 68% / 0.18);
+  color: var(--text);
+}
+
+.qprint-modal-actions {
+  display: flex;
+  gap: 10px;
+  margin-top: 4px;
+}
+
+.qprint-preview-wrap {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  border-radius: 14px;
+  border: 1px solid var(--glass-border);
+  background: rgba(0, 0, 0, 0.25);
+  overflow: hidden;
+}
+
+.qprint-preview-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 8px 14px;
+  font-size: 0.82rem;
+  font-weight: 600;
+  border-bottom: 1px solid var(--glass-border);
+  background: var(--glass);
+  flex-wrap: wrap;
+}
+
+.qprint-preview-paper {
+  flex: 1;
+  overflow-y: auto;
+  padding: 20px;
+  background: #e5e7eb;
+}
+
+.qprint-preview-paper .qprint-sheet {
+  max-width: 210mm;
+  margin: 0 auto;
+  background: #ffffff;
+  padding: 16mm 15mm;
+  box-shadow: 0 8px 28px rgba(0, 0, 0, 0.22);
+  border-radius: 4px;
+}
+
+/* Nội dung trang in A4 (dùng chung cho Live Preview & @media print) */
+.qprint-sheet {
+  background: #ffffff;
+  color: #111111;
+  font-family: var(--font-inter), "Segoe UI", Arial, sans-serif;
+  line-height: 1.45;
+  font-size: 13px;
+}
+
+.qprint-sheet.density-compact {
+  font-size: 12px;
+  line-height: 1.38;
+}
+
+.qprint-sheet * {
+  color: #111111;
+  box-shadow: none;
+  text-shadow: none;
+}
+
+.qprint-header {
+  border-bottom: 2px solid #111111;
+  padding-bottom: 10px;
+  margin-bottom: 14px;
+}
+
+.qprint-header-top {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 12px;
+  margin-bottom: 6px;
+}
+
+.qprint-kicker {
+  font-size: 0.78em;
+  font-weight: 800;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: #374151;
+}
+
+.qprint-sub {
+  font-size: 0.85em;
+  color: #4b5563;
+  margin-top: 2px;
+}
+
+.qprint-meta-box {
+  text-align: right;
+  font-size: 0.84em;
+  color: #1f2937;
+  line-height: 1.4;
+  flex-shrink: 0;
+}
+
+.qprint-title {
+  font-size: 1.42em;
+  font-weight: 800;
+  margin: 4px 0 0;
+  line-height: 1.25;
+  color: #000000;
+}
+
+.qprint-student-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 14px;
+  margin-top: 10px;
+  padding-top: 8px;
+  border-top: 1px dashed #9ca3af;
+  font-size: 0.9em;
+}
+
+.qprint-field.grow {
+  flex: 1 1 220px;
+}
+
+.qprint-field.score {
+  font-weight: 700;
+}
+
+.qprint-sec-title {
+  font-size: 1.06em;
+  font-weight: 700;
+  margin: 14px 0 8px;
+  padding: 4px 8px;
+  background: #f3f4f6;
+  border-left: 3px solid #111111;
+}
+
+.qprint-item {
+  padding: 8px 0 10px;
+  border-bottom: 1px solid #e5e7eb;
+  break-inside: avoid;
+  page-break-inside: avoid;
+}
+
+.qprint-sheet.density-compact .qprint-item {
+  padding: 6px 0 7px;
+}
+
+.qprint-item:last-child {
+  border-bottom: none;
+}
+
+.qprint-qhead {
+  margin-bottom: 6px;
+  font-size: 1em;
+}
+
+.qprint-sheet.density-compact .qprint-qhead {
+  margin-bottom: 4px;
+}
+
+.qprint-qnum {
+  font-weight: 800;
+  color: #000000;
+}
+
+.qprint-qtext {
+  font-weight: 600;
+  color: #111111;
+}
+
+.qprint-qtype {
+  font-size: 0.85em;
+  font-style: italic;
+  color: #4b5563;
+}
+
+.qprint-opts {
+  display: grid;
+  gap: 4px 14px;
+  padding-left: 8px;
+}
+
+.qprint-opts.cols-2 {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
+.qprint-opts.cols-1 {
+  grid-template-columns: 1fr;
+}
+
+.qprint-opt {
+  display: flex;
+  align-items: flex-start;
+  gap: 6px;
+  padding: 2px 6px;
+  border-radius: 4px;
+}
+
+.qprint-opt-letter {
+  font-weight: 700;
+  min-width: 18px;
+  flex-shrink: 0;
+  color: #1f2937;
+}
+
+.qprint-opt.is-correct {
+  background: #ecfdf5;
+  border: 1px solid #059669;
+  font-weight: 700;
+}
+
+.qprint-opt.is-correct .qprint-opt-letter,
+.qprint-opt.is-correct .qprint-opt-text {
+  color: #065f46;
+}
+
+.qprint-explain {
+  margin-top: 6px;
+  padding: 6px 10px;
+  background: #f8fafc;
+  border-left: 3px solid #334155;
+  font-size: 0.92em;
+  color: #1f2937;
+}
+
+.qprint-sheet.density-compact .qprint-explain {
+  margin-top: 4px;
+  padding: 4px 8px;
+}
+
+.qprint-explain-label {
+  font-weight: 700;
+  color: #0f172a;
+}
+
+.qprint-explain-md {
+  display: inline;
+}
+
+.qprint-explain-md p {
+  display: inline;
+  margin: 0;
+}
+
+.qprint-explain-md p + p {
+  display: block;
+  margin-top: 4px;
+}
+
+.qprint-explain-empty {
+  font-style: italic;
+  color: #6b7280;
+}
+
+.qprint-key {
+  margin-top: 16px;
+  padding-top: 10px;
+  border-top: 2px solid #111111;
+  break-inside: avoid;
+  page-break-inside: avoid;
+}
+
+.qprint-key.page-break-before {
+  break-before: page;
+  page-break-before: always;
+  margin-top: 0;
+  border-top: none;
+}
+
+.qprint-key-title {
+  font-size: 1em;
+  font-weight: 800;
+  margin: 0 0 8px;
+  text-transform: uppercase;
+}
+
+.qprint-key-grid {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 5px 10px;
+  font-size: 0.9em;
+}
+
+.qprint-key-cell {
+  padding: 3px 6px;
+  border: 1px solid #d1d5db;
+  border-radius: 4px;
+  background: #f9fafb;
+}
+
+@media (max-width: 860px) {
+  .qprint-modal {
+    padding: 14px;
+    max-height: 94vh;
   }
-  body::before, body::after,
+  .qprint-modal-grid {
+    grid-template-columns: 1fr;
+    overflow-y: auto;
+  }
+  .qprint-controls {
+    overflow-y: visible;
+  }
+  .qprint-preview-wrap {
+    min-height: 320px;
+  }
+  .qprint-preview-paper {
+    padding: 10px;
+  }
+  .qprint-preview-paper .qprint-sheet {
+    padding: 14px;
+  }
+}
+
+/* Print Styles */
+@page {
+  size: A4 portrait;
+  margin: 13mm 14mm 15mm 14mm;
+}
+
+@media print {
+  * {
+    -webkit-print-color-adjust: exact !important;
+    print-color-adjust: exact !important;
+  }
+  html, body {
+    background: #ffffff !important;
+    color: #111111 !important;
+    margin: 0 !important;
+    padding: 0 !important;
+  }
+  body::before, body::after {
+    display: none !important;
+  }
+
+  /* Chế độ in đề chuẩn A4 từ QuizPrintModal: ẩn toàn bộ trang web, chỉ in #quiz-print-portal */
+  body.printing-quiz > *:not(#quiz-print-portal) {
+    display: none !important;
+  }
+  body.printing-quiz #quiz-print-portal {
+    display: block !important;
+    width: 100% !important;
+    background: #ffffff !important;
+  }
+
+  /* Chế độ in chung (chứng chỉ, xem lại bài làm) */
+  .no-print,
   .nav, .footer, .btn,
   .share-bar, .scroll-top-btn,
   #site-nav, .theme-toggle-btn,
   .quiz-actions, .quiz-nav,
-  .toast-container {
+  .toast-container, .toolbar,
+  input[type="search"] {
     display: none !important;
   }
   .container {
@@ -701,10 +1179,11 @@ textarea { min-height: 120px; resize: vertical; }
     padding: 0 !important;
   }
   .glass, .card, .quiz-card, .quiz-sol, .cert-card {
-    background: transparent !important;
-    border: 1px solid #ddd !important;
+    background: #ffffff !important;
+    border: 1px solid #d1d5db !important;
     box-shadow: none !important;
-    color: #000 !important;
+    backdrop-filter: none !important;
+    color: #111111 !important;
     page-break-inside: avoid;
     break-inside: avoid;
   }
@@ -719,11 +1198,11 @@ textarea { min-height: 120px; resize: vertical; }
   .gradient-text {
     background: none !important;
     -webkit-background-clip: unset !important;
-    -webkit-text-fill-color: #000 !important;
-    color: #000 !important;
+    -webkit-text-fill-color: #111111 !important;
+    color: #111111 !important;
   }
   a {
-    color: #000 !important;
+    color: #111111 !important;
     text-decoration: none !important;
   }
 }

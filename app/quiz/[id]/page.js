@@ -8,6 +8,7 @@ import { buildSession, scoreSession, gradeQuestion, formatDuration, QUESTION_TYP
 import { useSite } from "@/lib/SiteContext";
 import { renderIcon } from "@/lib/presets";
 import { Md, ReviewOptions, SolutionItem, letterOf } from "@/components/QuizParts";
+import QuizPrintModal from "@/components/QuizPrintModal";
 
 const MODE_LABEL = { practice: "Ôn tập", exam: "Thi thử" };
 
@@ -66,6 +67,7 @@ export default function QuizPage() {
   const [blockedModal, setBlockedModal] = useState(false);
 
   const [phase, setPhase] = useState(() => (search.get("mode") === "study" ? "study" : "start"));
+  const [printOpen, setPrintOpen] = useState(() => search.get("print") === "1");
   const [leaderboard, setLeaderboard] = useState([]);
   const [showLeaderboard, setShowLeaderboard] = useState(false);
 
@@ -379,11 +381,8 @@ export default function QuizPage() {
           <button
             type="button"
             className="btn btn-ghost btn-sm"
-            onClick={() => {
-              setOpen(new Set(keys));
-              setTimeout(() => window.print(), 150);
-            }}
-            title="In toàn bộ đề thi hoặc lưu về dạng tệp PDF"
+            onClick={() => setPrintOpen(true)}
+            title="Chọn chế độ in đề, đáp án, giải thích hoặc lưu PDF"
           >
             🖨️ In đề / Xuất PDF
           </button>
@@ -405,6 +404,14 @@ export default function QuizPage() {
             </div>
           )}
         </div>
+        <QuizPrintModal
+          open={printOpen}
+          onClose={() => setPrintOpen(false)}
+          title={quiz.title}
+          subtitle={topic?.name || ""}
+          timeLimitMin={quiz.timeLimitMin || 0}
+          sections={[{ quizId: quiz.id, quizTitle: quiz.title, questions: quiz.questions || [] }]}
+        />
       </div>
     );
   }
@@ -561,6 +568,11 @@ export default function QuizPage() {
               <b>Xem lời giải</b>
               <span className="muted">Đọc toàn bộ {total} câu, đáp án đúng và giải thích, không chấm điểm.</span>
             </button>
+            <button className="quiz-mode" onClick={() => setPrintOpen(true)}>
+              <span className="quiz-mode-ico">🖨️</span>
+              <b>In đề / Xuất PDF</b>
+              <span className="muted">Tùy chọn in chỉ đề thi, đề kèm đáp án, hoặc đầy đủ có giải thích chuẩn A4.</span>
+            </button>
           </div>
 
           <div className="quiz-opts-row" style={{ display: "flex", gap: 20, alignItems: "center", flexWrap: "wrap" }}>
@@ -659,6 +671,14 @@ export default function QuizPage() {
           )}
         </div>
         {renderBlockedModal()}
+        <QuizPrintModal
+          open={printOpen}
+          onClose={() => setPrintOpen(false)}
+          title={quiz.title}
+          subtitle={topic?.name || ""}
+          timeLimitMin={quiz.timeLimitMin || 0}
+          sections={[{ quizId: quiz.id, quizTitle: quiz.title, questions: quiz.questions || [] }]}
+        />
       </div>
     );
   }
@@ -820,6 +840,14 @@ export default function QuizPage() {
           <Link href="/quiz" className="btn btn-ghost">📋 Về danh sách đề</Link>
         </div>
         {renderBlockedModal()}
+        <QuizPrintModal
+          open={printOpen}
+          onClose={() => setPrintOpen(false)}
+          title={quiz.title}
+          subtitle={topic?.name || ""}
+          timeLimitMin={quiz.timeLimitMin || 0}
+          sections={[{ quizId: quiz.id, quizTitle: quiz.title, questions: quiz.questions || [] }]}
+        />
       </div>
     );
   }

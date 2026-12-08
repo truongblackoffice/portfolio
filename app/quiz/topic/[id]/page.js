@@ -8,6 +8,7 @@ import { groupByTopic, collectSolutions } from "@/lib/quiz";
 import { renderIcon } from "@/lib/presets";
 import { QuizCard } from "@/components/Cards";
 import { SolutionItem } from "@/components/QuizParts";
+import QuizPrintModal from "@/components/QuizPrintModal";
 
 export default function TopicPage() {
   const { id } = useParams();
@@ -22,6 +23,7 @@ export default function TopicPage() {
   const [tab, setTab] = useState("quizzes");
   const [search, setSearch] = useState("");
   const [open, setOpen] = useState(() => new Set());
+  const [printOpen, setPrintOpen] = useState(false);
 
   if (!data && loading) return <div className="empty">Đang tải chủ đề...</div>;
   const g = data ? groupByTopic(data.quizzes, data.topics).find((x) => x.topic.id === id) : null;
@@ -67,6 +69,9 @@ export default function TopicPage() {
       <div className="admin-tabs" style={{ margin: "24px 0" }}>
         <a href="#" className={tab === "quizzes" ? "active" : ""} onClick={(e) => { e.preventDefault(); setTab("quizzes"); }}>📝 Bộ đề</a>
         <a href="#" className={tab === "solutions" ? "active" : ""} onClick={(e) => { e.preventDefault(); setTab("solutions"); }}>📖 Lời giải</a>
+        {g.questionCount > 0 && (
+          <a href="#" onClick={(e) => { e.preventDefault(); setPrintOpen(true); }}>🖨️ In đề</a>
+        )}
       </div>
 
       {tab === "quizzes" ? (
@@ -89,6 +94,14 @@ export default function TopicPage() {
             >
               {allOpen ? "Thu gọn tất cả" : "Mở tất cả"}
             </button>
+            <button
+              type="button"
+              className="btn btn-ghost btn-sm"
+              disabled={!g.questionCount}
+              onClick={() => setPrintOpen(true)}
+            >
+              🖨️ In đề / Xuất PDF
+            </button>
           </div>
           {sections.length ? sections.map((s) => (
             <section key={s.quizId} style={{ marginBottom: 28 }}>
@@ -108,6 +121,13 @@ export default function TopicPage() {
           )}
         </div>
       )}
+      <QuizPrintModal
+        open={printOpen}
+        onClose={() => setPrintOpen(false)}
+        title={topic.name}
+        subtitle={`Chủ đề ôn tập · ${g.quizCount} bộ đề`}
+        sections={collectSolutions(g.quizzes)}
+      />
     </div>
   );
 }
