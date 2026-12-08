@@ -8,29 +8,55 @@ import { useSite } from "@/lib/SiteContext";
 import ThemeToggle from "./ThemeToggle";
 
 const links = [
-  ["/", "Trang chủ"], ["/about", "Giới thiệu"], ["/blog", "Bài viết"],
-  ["/documents", "Tài liệu"], ["/quiz", "Ôn tập"], ["/contact", "Liên hệ"],
+  ["/", "Trang chủ", null],
+  ["/about", "Giới thiệu", "about"],
+  ["/blog", "Bài viết", "blog"],
+  ["/documents", "Tài liệu", "documents"],
+  ["/quiz", "Ôn tập", "quiz"],
+  ["/contact", "Liên hệ", "contact"],
 ];
-const adminLink = ["/admin", "Quản trị"];
+const adminLink = ["/admin", "Quản trị", null];
+
+const BANNER_BG = {
+  brand: "var(--btn-grad)",
+  info: "linear-gradient(90deg, #0284c7, #2563eb)",
+  warning: "linear-gradient(90deg, #d97706, #ea580c)",
+  event: "linear-gradient(90deg, #db2777, #e11d48)",
+};
 
 export default function Navbar() {
   const path = usePathname();
   const [open, setOpen] = useState(false);
+  const [bannerDismissed, setBannerDismissed] = useState(false);
+  const [now] = useState(() => Date.now());
   const { site } = useSite();
   const [user, setUser] = useState(null);
   const isAdmin = canEdit(user);
   useEffect(() => watchAuth(setUser), []);
   const active = (h) => (h === "/" ? path === "/" : path.startsWith(h));
+
+  // Lọc menu theo cấu hình ẩn/hiện
+  const navVis = site.navVisibility || {};
+  const visibleLinks = links.filter(([, , key]) => !key || navVis[key] !== false);
+  const finalLinks = isAdmin ? [...visibleLinks, adminLink] : visibleLinks;
+
+  // Kiểm tra hạn hiển thị Top Banner
+  let showBanner = Boolean(site.banner?.enabled && site.banner?.text && !bannerDismissed);
+  if (showBanner && site.banner?.expiresAt) {
+    const exp = new Date(`${site.banner.expiresAt}T23:59:59`).getTime();
+    if (!Number.isNaN(exp) && now > exp) showBanner = false;
+  }
+
   return (
     <>
-      {site.banner?.enabled && site.banner?.text && (
+      {showBanner && (
         <div
           id="announcement-banner"
           style={{
-            background: "linear-gradient(90deg, var(--primary), var(--accent))",
+            background: BANNER_BG[site.banner.variant] || BANNER_BG.brand,
             color: "#fff",
             textAlign: "center",
-            padding: "8px 16px",
+            padding: "8px 40px 8px 16px",
             fontSize: ".85rem",
             fontWeight: 500,
             display: "flex",
@@ -39,6 +65,7 @@ export default function Navbar() {
             gap: 12,
             position: "relative",
             zIndex: 60,
+            flexWrap: "wrap",
           }}
         >
           <span>📢 {site.banner.text}</span>
@@ -48,11 +75,36 @@ export default function Navbar() {
               style={{
                 color: "#fff",
                 textDecoration: "underline",
-                fontWeight: 600,
+                fontWeight: 700,
               }}
             >
               {site.banner.linkText || "Xem ngay →"}
             </a>
+          )}
+          {site.banner.dismissible !== false && (
+            <button
+              type="button"
+              onClick={() => setBannerDismissed(true)}
+              aria-label="Đóng thông báo"
+              style={{
+                position: "absolute",
+                right: 10,
+                top: "50%",
+                transform: "translateY(-50%)",
+                background: "rgba(0,0,0,0.22)",
+                border: "none",
+                color: "#fff",
+                width: 24,
+                height: 24,
+                borderRadius: "50%",
+                cursor: "pointer",
+                fontSize: ".75rem",
+                display: "grid",
+                placeItems: "center",
+              }}
+            >
+              ✕
+            </button>
           )}
         </div>
       )}
@@ -69,7 +121,7 @@ export default function Navbar() {
           <button id="menu-toggle" className="menu-btn" aria-label="Mở menu" onClick={() => setOpen(!open)}>☰</button>
         </div>
         <nav className={`nav-links ${open ? "open" : ""}`} onClick={() => setOpen(false)}>
-          {(isAdmin ? [...links, adminLink] : links).map(([h, t]) => (
+          {finalLinks.map(([h, t]) => (
             <Link key={h} href={h} className={active(h) ? "active" : ""}>{t}</Link>
           ))}
           {user ? (

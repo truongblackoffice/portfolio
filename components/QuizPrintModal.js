@@ -4,6 +4,7 @@ import { createPortal } from "react-dom";
 import ReactMarkdown from "react-markdown";
 import { letterOf, normOptions } from "@/components/QuizParts";
 import { QUESTION_TYPES, shuffle } from "@/lib/quiz";
+import { useSite } from "@/lib/SiteContext";
 
 const PRINT_MODES = [
   {
@@ -66,6 +67,7 @@ function PrintSheetContent({
   includeAnswerKey,
   breakBeforeKey,
   examCode,
+  printConfig,
 }) {
   const showAnswers = printMode === "answers" || printMode === "full";
   const showExplain = printMode === "full";
@@ -102,6 +104,12 @@ function PrintSheetContent({
     <div className={`qprint-sheet density-${density}`}>
       {/* Header chuẩn đề thi */}
       <header className="qprint-header">
+        {(printConfig?.orgName || printConfig?.authorLine) && (
+          <div className="qprint-org-bar">
+            {printConfig?.orgName && <div className="qprint-org-name">{printConfig.orgName}</div>}
+            {printConfig?.authorLine && <div className="qprint-org-author">{printConfig.authorLine}</div>}
+          </div>
+        )}
         <div className="qprint-header-top">
           <div className="qprint-brand">
             <div className="qprint-kicker">{modeBadge}</div>
@@ -199,6 +207,10 @@ function PrintSheetContent({
           </div>
         </section>
       )}
+      {/* Chân trang bản in mặc định (nếu Admin cấu hình) */}
+      {printConfig?.footerNote && (
+        <footer className="qprint-footer">{printConfig.footerNote}</footer>
+      )}
     </div>
   );
 }
@@ -212,6 +224,7 @@ export default function QuizPrintModal({
   sections = [],
   defaultMode = "full",
 }) {
+  const { site } = useSite();
   const [printMode, setPrintMode] = useState(defaultMode);
   const [optionLayout, setOptionLayout] = useState("auto"); // auto | 2col | 1col
   const [density, setDensity] = useState("compact"); // compact | normal
@@ -275,6 +288,7 @@ export default function QuizPrintModal({
     includeAnswerKey,
     breakBeforeKey: printMode === "exam" && breakBeforeKey,
     examCode,
+    printConfig: site?.printConfig || {},
   };
 
   return (

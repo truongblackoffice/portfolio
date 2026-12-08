@@ -63,11 +63,19 @@ export default function Home() {
     .filter((c) => c.enabled !== false && (c.link || c.value))
     .slice(0, 4);
 
+  const hs = site.homeSections || {};
+  const avatarStyle = site.heroAvatarStyle || "circle";
+  const cta1Label = site.heroCta1?.label || "🚀 Khám phá Nền tảng";
+  const cta1Href = site.heroCta1?.href || "#ecosystem";
+  const cta2Label = site.heroCta2?.label || "⏱️ Vào phòng thi";
+  const cta2Href = site.heroCta2?.href || "/quiz";
+
   return (
     <div className="container">
       {/* ====================================================================
           1. HERO SECTION
           ==================================================================== */}
+      {hs.hero !== false && (
       <section className="hero reveal" style={{ minHeight: "calc(100vh - 120px)", alignItems: "center" }}>
         <div>
           <span className="eyebrow glass" style={{ display: "inline-flex", alignItems: "center", gap: 8 }}>
@@ -94,11 +102,13 @@ export default function Home() {
           </p>
 
           <div className="hero-actions" style={{ marginTop: 24 }}>
-            <a href="#ecosystem" className="btn btn-primary" id="cta-explore">
-              🚀 Khám phá Nền tảng
-            </a>
-            <Link href="/quiz" className="btn btn-ghost" id="cta-quiz">
-              ⏱️ Vào phòng thi
+            {cta1Href.startsWith("#") ? (
+              <a href={cta1Href} className="btn btn-primary" id="cta-explore">{cta1Label}</a>
+            ) : (
+              <Link href={cta1Href} className="btn btn-primary" id="cta-explore">{cta1Label}</Link>
+            )}
+            <Link href={cta2Href} className="btn btn-ghost" id="cta-quiz">
+              {cta2Label}
             </Link>
             <Link href="/documents" className="btn btn-ghost" id="cta-docs">
               📁 Kho tài liệu
@@ -143,7 +153,7 @@ export default function Home() {
 
         {/* Visual Right Column: Avatar HOẶC Code Showcase Window */}
         <div>
-          {profile.avatar ? (
+          {profile.avatar && avatarStyle !== "hidden" ? (
             <div className="avatar-wrap">
               {/* eslint-disable-next-line @next/next/no-img-element */}
               <img
@@ -154,6 +164,7 @@ export default function Home() {
                 height="340"
                 loading="eager"
                 decoding="async"
+                style={avatarStyle === "rounded" ? { borderRadius: 28 } : undefined}
               />
             </div>
           ) : (
@@ -205,10 +216,12 @@ export default function Home() {
           )}
         </div>
       </section>
+      )}
 
       {/* ====================================================================
           2. HERO REAL-TIME COUNTERS (BENTO STATS RIBBON)
           ==================================================================== */}
+      {hs.hero !== false && (
       <div className="hero-stats-ribbon glass reveal">
         <div className="hero-stat-item">
           <div className="hero-stat-icon">🎯</div>
@@ -239,10 +252,12 @@ export default function Home() {
           </div>
         </div>
       </div>
+      )}
 
       {/* ====================================================================
           3. BENTO GRID ECOSYSTEM (KHÁM PHÁ HỆ SINH THÁI)
           ==================================================================== */}
+      {hs.ecosystem !== false && (
       <section className="section" id="ecosystem">
         <div className="section-head">
           <div>
@@ -426,10 +441,12 @@ export default function Home() {
           </Link>
         </div>
       </section>
+      )}
 
       {/* ====================================================================
           4. TECH STACK & SYSTEM TOOLS (CÔNG NGHỆ NỔI BẬT)
           ==================================================================== */}
+      {hs.techStack !== false && (
       <section className="section" style={{ paddingTop: 30 }}>
         <div className="section-head" style={{ marginBottom: 20 }}>
           <div>
@@ -453,11 +470,12 @@ export default function Home() {
           ))}
         </div>
       </section>
+      )}
 
       {/* ====================================================================
           5. LATEST POSTS
           ==================================================================== */}
-      {posts.length > 0 && (
+      {hs.posts !== false && posts.length > 0 && (
         <section className="section">
           <div className="section-head">
             <div>
@@ -481,7 +499,7 @@ export default function Home() {
       {/* ====================================================================
           6. LATEST DOCUMENTS
           ==================================================================== */}
-      {docs.length > 0 && (
+      {hs.docs !== false && docs.length > 0 && (
         <section className="section">
           <div className="section-head">
             <div>
@@ -505,6 +523,7 @@ export default function Home() {
       {/* ====================================================================
           7. CONTACT & CONNECT CTA BANNER
           ==================================================================== */}
+      {hs.cta !== false && (
       <section className="section">
         <div className="home-cta-banner glass reveal">
           <h2>Bạn muốn kết nối hoặc trao đổi chuyên môn?</h2>
@@ -521,6 +540,7 @@ export default function Home() {
           </div>
         </div>
       </section>
+      )}
     </div>
   );
 }

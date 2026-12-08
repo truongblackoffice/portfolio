@@ -2,12 +2,11 @@
 import { useEffect, useState, useSyncExternalStore } from "react";
 import { useRouter } from "next/navigation";
 import {
-  watchAuth, login, logout, loginWithGoogle, authMessage, listItems, saveItem, removeItem, getProfile, saveProfile,
-  uploadFile, isDemo, DEMO_EMAIL, DEMO_PASSWORD, slugify, fmtDate, roleOf, canEdit, ROLES, migrateAccess,
+  watchAuth, login, logout, loginWithGoogle, authMessage, listItems, saveItem, removeItem,
+  isDemo, DEMO_EMAIL, DEMO_PASSWORD, slugify, fmtDate, roleOf, canEdit, ROLES, migrateAccess,
   hasPermission,
 } from "@/lib/db";
 import useAsync from "@/lib/useAsync";
-import { useSite, defaultSite } from "@/lib/SiteContext";
 
 const emptySubscribe = () => () => {};
 function useMounted() {
@@ -25,6 +24,7 @@ import AdminQuizzes from "@/components/AdminQuizzes";
 import AdminAnalytics from "@/components/AdminAnalytics";
 import AdminSecurity from "@/components/AdminSecurity";
 import AdminContact from "@/components/AdminContact";
+import AdminAppearance from "@/components/AdminAppearance";
 
 // [id, nhãn]
 const TABS = [
@@ -82,7 +82,7 @@ export default function Admin() {
   const isAdmin = roleOf(user) === "admin";
 
   return (
-    <div className="container section">
+    <div className="container section" style={{ paddingTop: 42 }}>
       <div className="section-head" style={{ marginBottom: 20 }}>
         <div>
           <h1 className="gradient-text">Trung tâm quản trị</h1>
@@ -116,7 +116,7 @@ export default function Admin() {
       {currentTab === "quizzes" && hasPermission(user, "quizzes") && <AdminQuizzes />}
       {currentTab === "media" && hasPermission(user, "media") && <AdminMedia />}
       {currentTab === "profile" && hasPermission(user, "profile") && <AdminProfileVisual />}
-      {currentTab === "appearance" && hasPermission(user, "appearance") && <Appearance />}
+      {currentTab === "appearance" && hasPermission(user, "appearance") && <AdminAppearance />}
       {currentTab === "contact" && hasPermission(user, "contact") && <AdminContact />}
       {currentTab === "security" && hasPermission(user, "security") && <AdminSecurity />}
       {currentTab === "users" && hasPermission(user, "users") && <Users />}
@@ -158,7 +158,7 @@ function Login() {
   }
 
   return (
-    <div className="container section">
+    <div className="container section" style={{ paddingTop: 42 }}>
       <div className="form-card glass" style={{ maxWidth: 440 }}>
         <h1 style={{ marginBottom: 20 }}>Đăng nhập quản trị</h1>
         {isDemo && <div className="msg ok">Demo: {DEMO_EMAIL} / {DEMO_PASSWORD}</div>}
@@ -265,170 +265,6 @@ function Docs() {
       ))}
       {(!data || data.length === 0) && <div className="empty">Chưa có tài liệu nào. Bấm nút &quot;+ Thêm tài liệu mới&quot; để chia sẻ file đầu tiên!</div>}
     </>
-  );
-}
-
-function Appearance() {
-  const { site, refresh } = useSite();
-  const [f, setF] = useState(site);
-  const [prevSite, setPrevSite] = useState(site);
-  if (site !== prevSite) {
-    setPrevSite(site);
-    setF(site);
-  }
-  const [ok, setOk] = useState(false);
-  const [err, setErr] = useState("");
-  const [busy, setBusy] = useState(false);
-
-  const set = (k) => (e) => { setOk(false); setF({ ...f, [k]: e.target.value }); };
-  const setBanner = (k) => (e) => {
-    setOk(false);
-    const val = e.target.type === "checkbox" ? e.target.checked : e.target.value;
-    setF((prev) => ({
-      ...prev,
-      banner: {
-        ...(prev.banner || {}),
-        [k]: val,
-      },
-    }));
-  };
-
-  async function upload(key, e) {
-    const file = e.target.files[0];
-    if (!file) return;
-    setBusy(true); setErr("");
-    try {
-      setF((s) => ({ ...s, [key]: "" }));
-      const url = await uploadFile(file);
-      setF((s) => ({ ...s, [key]: url }));
-    } catch (x) {
-      setErr(x.message + " (hoặc dán URL ảnh vào ô bên trên)");
-    }
-    setBusy(false);
-  }
-
-  async function submit(e) {
-    e.preventDefault();
-    setBusy(true);
-    try {
-      const p = await getProfile();
-      await saveProfile({ ...p, site: f });
-      await refresh();
-      setOk(true);
-    } catch (x) {
-      setErr("Lỗi khi lưu giao diện: " + x.message);
-    }
-    setBusy(false);
-  }
-
-  return (
-    <form className="form-card glass" style={{ maxWidth: 780 }} onSubmit={submit} id="appearance-form">
-      <h2 style={{ marginBottom: 12 }}>Tùy biến thương hiệu &amp; Giao diện</h2>
-      {ok && <div className="msg ok">✅ Đã lưu giao diện thành công!</div>}
-      {err && <div className="msg err">{err}</div>}
-
-      {/* Thông tin nhận diện */}
-      <h3 style={{ margin: "20px 0 12px", borderBottom: "1px solid var(--glass-border)", paddingBottom: 8 }}>1. Nhận diện thương hiệu (Branding)</h3>
-      <div className="field"><label>Tên website (tiêu đề tab trình duyệt)</label><input value={f.siteName} onChange={set("siteName")} /></div>
-      <div className="field"><label>Mô tả website (SEO &amp; công cụ tìm kiếm)</label><input value={f.tagline} onChange={set("tagline")} /></div>
-      <div className="field"><label>Chữ logo (ví dụ: &lt;ManhTruong/&gt;)</label><input value={f.logoText} onChange={set("logoText")} /></div>
-      <div className="field">
-        <label>Ảnh logo (URL hoặc tải file lên, để trống nếu chỉ dùng chữ)</label>
-        <input value={f.logoImage || ""} onChange={set("logoImage")} placeholder="https://..." />
-        <input type="file" accept="image/*" onChange={(e) => upload("logoImage", e)} />
-      </div>
-      <div className="field">
-        <label>Icon website / Favicon (URL hoặc tải file lên)</label>
-        <input value={f.favicon || ""} onChange={set("favicon")} placeholder="https://..." />
-        <input type="file" accept="image/*" onChange={(e) => upload("favicon", e)} />
-        {busy && <span className="muted">Đang tải lên...</span>}
-      </div>
-
-      {/* Nội dung trang & Màu sắc */}
-      <h3 style={{ margin: "24px 0 12px", borderBottom: "1px solid var(--glass-border)", paddingBottom: 8 }}>2. Nội dung &amp; Màu sắc chủ đạo</h3>
-      <div className="field"><label>Dòng chào nổi bật ở Hero Banner</label><input value={f.heroBadge} onChange={set("heroBadge")} /></div>
-      <div className="field"><label>Chữ chân trang (Footer)</label><input value={f.footerText} onChange={set("footerText")} /></div>
-      <div style={{ display: "flex", gap: 24, flexWrap: "wrap", marginBottom: 16 }}>
-        <div className="field"><label>Màu chính (Primary Color)</label><input type="color" style={{ height: 48, width: 90, padding: 4 }} value={f.primary} onChange={set("primary")} /></div>
-        <div className="field"><label>Màu nhấn (Accent Color)</label><input type="color" style={{ height: 48, width: 90, padding: 4 }} value={f.accent} onChange={set("accent")} /></div>
-      </div>
-
-      {/* Announcement Banner */}
-      <h3 style={{ margin: "24px 0 12px", borderBottom: "1px solid var(--glass-border)", paddingBottom: 8 }}>3. Thanh thông báo đầu trang (Top Banner)</h3>
-      <div style={{ display: "flex", alignItems: "center", gap: 10, marginBottom: 14 }}>
-        <input
-          type="checkbox"
-          id="b-enable"
-          checked={!!f.banner?.enabled}
-          onChange={setBanner("enabled")}
-          style={{ width: 18, height: 18, cursor: "pointer" }}
-        />
-        <label htmlFor="b-enable" style={{ cursor: "pointer", fontWeight: 600 }}>
-          Bật thanh thông báo chạy trên đỉnh website
-        </label>
-      </div>
-      {f.banner?.enabled && (
-        <div style={{ display: "grid", gap: 12, padding: 16, background: "hsla(0 0% 100% / .03)", borderRadius: 12, marginBottom: 16 }}>
-          <div className="field" style={{ margin: 0 }}>
-            <label>Nội dung thông báo *</label>
-            <input
-              value={f.banner?.text || ""}
-              onChange={setBanner("text")}
-              placeholder="Ví dụ: 🎉 Website vừa cập nhật thêm bài viết và tài liệu mới!"
-            />
-          </div>
-          <div style={{ display: "grid", gridTemplateColumns: "1fr 180px", gap: 12 }}>
-            <div className="field" style={{ margin: 0 }}>
-              <label>Đường dẫn liên kết (tùy chọn)</label>
-              <input
-                value={f.banner?.link || ""}
-                onChange={setBanner("link")}
-                placeholder="/blog hoặc https://..."
-              />
-            </div>
-            <div className="field" style={{ margin: 0 }}>
-              <label>Chữ nút bấm</label>
-              <input
-                value={f.banner?.linkText || ""}
-                onChange={setBanner("linkText")}
-                placeholder="Xem ngay →"
-              />
-            </div>
-          </div>
-        </div>
-      )}
-
-      {/* Cấu hình Ôn tập & Thi thử */}
-      <h3 style={{ margin: "24px 0 12px", borderBottom: "1px solid var(--glass-border)", paddingBottom: 8 }}>4. Quy định Ôn tập &amp; Thi thử</h3>
-      <div className="field">
-        <label>Số lượt thi thử mặc định trong 1 giờ (khi bộ đề không thiết lập riêng)</label>
-        <div style={{ display: "flex", alignItems: "center", gap: 12 }}>
-          <input
-            type="number"
-            min={0}
-            max={100}
-            style={{ maxWidth: 160 }}
-            value={f.defaultMaxExamPerHour ?? 5}
-            onChange={(e) => {
-              const val = Math.max(0, parseInt(e.target.value, 10) || 0);
-              setF((s) => ({ ...s, defaultMaxExamPerHour: val }));
-            }}
-          />
-          <span className="muted" style={{ fontSize: ".88rem" }}>
-            lượt / 1 giờ (Nhập <b>0</b> = không giới hạn). <i>Lưu ý: Chế độ Ôn tập luôn cho phép làm vô hạn lần.</i>
-          </span>
-        </div>
-      </div>
-
-      <div style={{ display: "flex", gap: 12, marginTop: 10 }}>
-        <button className="btn btn-primary" type="submit" disabled={busy} id="save-appearance">
-          {busy ? "Đang lưu..." : "Lưu thay đổi giao diện"}
-        </button>
-        <button className="btn btn-ghost" type="button" onClick={() => setF(defaultSite)}>
-          Đặt lại mặc định
-        </button>
-      </div>
-    </form>
   );
 }
 

@@ -1,5 +1,5 @@
 import { Suspense } from "react";
-import { Inter, Outfit } from "next/font/google";
+import { Inter, Outfit, Be_Vietnam_Pro, JetBrains_Mono } from "next/font/google";
 import "./globals.css";
 import Navbar from "@/components/Navbar";
 import Footer from "@/components/Footer";
@@ -7,6 +7,7 @@ import { SiteProvider } from "@/lib/SiteContext";
 import ScrollToTop from "@/components/ScrollToTop";
 import ConsoleProtector from "@/components/ConsoleProtector";
 import ToastContainer from "@/components/Toast";
+import SiteExperience from "@/components/SiteExperience";
 
 const inter = Inter({
   subsets: ["latin", "vietnamese"],
@@ -18,6 +19,20 @@ const outfit = Outfit({
   subsets: ["latin"],
   display: "swap",
   variable: "--font-outfit",
+});
+
+const beVietnam = Be_Vietnam_Pro({
+  subsets: ["latin", "vietnamese"],
+  weight: ["400", "500", "600", "700", "800"],
+  display: "swap",
+  variable: "--font-bevietnam",
+});
+
+const jetbrains = JetBrains_Mono({
+  subsets: ["latin", "vietnamese"],
+  weight: ["400", "500", "600", "700"],
+  display: "swap",
+  variable: "--font-jetbrains",
 });
 
 export const metadata = {
@@ -89,9 +104,10 @@ export default function RootLayout({ children }) {
           dangerouslySetInnerHTML={{ __html: JSON.stringify(jsonLd) }}
         />
       </head>
-      <body className={`${inter.variable} ${outfit.variable}`} suppressHydrationWarning>
+      <body className={`${inter.variable} ${outfit.variable} ${beVietnam.variable} ${jetbrains.variable}`} suppressHydrationWarning>
         <SiteProvider>
           <ConsoleProtector />
+          <Suspense fallback={null}><SiteExperience /></Suspense>
           <Suspense fallback={null}><Navbar /></Suspense>
           <main><Suspense fallback={<div className="empty">Đang tải...</div>}>{children}</Suspense></main>
           <Footer />
