@@ -1323,24 +1323,32 @@ textarea { min-height: 120px; resize: vertical; }
    ========================================================================== */
 
 /* Hero Terminal Window */
+.hero-code-stage {
+  position: relative;
+  padding: 18px 0;
+}
+
 .hero-code-window {
   position: relative;
-  background: hsla(240 30% 8% / 0.75);
-  border: 1px solid var(--glass-border);
-  border-radius: 18px;
+  background: rgba(13, 18, 32, 0.92);
+  color: #e2e8f0;
+  border: 1px solid rgba(148, 163, 184, 0.24);
+  border-radius: var(--radius);
   backdrop-filter: blur(20px);
   -webkit-backdrop-filter: blur(20px);
-  box-shadow: 0 20px 60px hsla(262 90% 50% / 0.18), 0 0 1px hsla(0 0% 100% / 0.2);
+  box-shadow: 0 22px 60px rgba(15, 23, 42, 0.45), 0 0 0 1px rgba(255, 255, 255, 0.05);
   overflow: hidden;
-  transition: transform 0.4s ease, box-shadow 0.4s ease;
+  transition: transform 0.35s ease, box-shadow 0.35s ease;
 }
-.hero-code-window:hover {
-  transform: translateY(-6px);
-  box-shadow: 0 26px 70px hsla(262 90% 50% / 0.28);
+.hero-code-stage:hover .hero-code-window {
+  transform: translateY(-4px);
+  box-shadow: 0 28px 70px rgba(15, 23, 42, 0.55);
 }
 [data-theme="light"] .hero-code-window {
-  background: hsla(220 30% 98% / 0.95);
-  box-shadow: 0 16px 40px hsla(230 20% 20% / 0.1);
+  background: #0f172a;
+  color: #e2e8f0;
+  border-color: rgba(15, 23, 42, 0.16);
+  box-shadow: 0 20px 44px rgba(15, 23, 42, 0.18);
 }
 
 .window-header {
@@ -1348,8 +1356,8 @@ textarea { min-height: 120px; resize: vertical; }
   align-items: center;
   justify-content: space-between;
   padding: 12px 18px;
-  background: hsla(0 0% 100% / 0.04);
-  border-bottom: 1px solid var(--glass-border);
+  background: rgba(255, 255, 255, 0.05);
+  border-bottom: 1px solid rgba(148, 163, 184, 0.16);
 }
 .window-dots {
   display: flex;
@@ -1365,19 +1373,20 @@ textarea { min-height: 120px; resize: vertical; }
 .window-dot.green { background: #27c93f; }
 
 .window-title {
-  font-family: monospace;
+  font-family: var(--font-jetbrains), monospace;
   font-size: 0.8rem;
-  color: var(--muted);
+  color: #cbd5e1;
   display: flex;
   align-items: center;
   gap: 6px;
 }
 
 .window-body {
-  padding: 20px 22px;
-  font-family: "JetBrains Mono", Consolas, monospace;
-  font-size: 0.88rem;
-  line-height: 1.7;
+  padding: 20px 22px 26px;
+  font-family: var(--font-jetbrains), "JetBrains Mono", Consolas, monospace;
+  font-size: 0.86rem;
+  line-height: 1.72;
+  color: #e2e8f0;
   overflow-x: auto;
 }
 
@@ -1388,31 +1397,36 @@ textarea { min-height: 120px; resize: vertical; }
 .code-comment { color: #94a3b8; font-style: italic; }
 .code-func { color: #fbbf24; }
 
-/* Floating Badges */
+/* Floating Badges (nằm ngoài overflow:hidden để không bao giờ bị cắt) */
 .floating-badge {
   position: absolute;
-  padding: 6px 14px;
+  z-index: 4;
+  padding: 7px 14px;
   border-radius: 999px;
   font-size: 0.78rem;
-  font-weight: 600;
+  font-weight: 700;
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.25);
+  box-shadow: 0 10px 26px rgba(0, 0, 0, 0.35);
+  border: 1px solid rgba(255, 255, 255, 0.25);
   animation: floatBadge 4s ease-in-out infinite alternate;
   pointer-events: none;
+  white-space: nowrap;
 }
 .floating-badge-1 {
-  top: -14px;
+  top: 2px;
   right: 18px;
-  background: linear-gradient(135deg, hsl(262 90% 68%), hsl(320 90% 66%));
-  color: #fff;
+  background: var(--btn-grad);
+  color: #ffffff;
+  text-shadow: 0 1px 2px rgba(0, 0, 0, 0.22);
 }
 .floating-badge-2 {
-  bottom: -14px;
-  left: 20px;
-  background: linear-gradient(135deg, hsl(190 95% 58%), hsl(220 90% 60%));
-  color: #04101e;
+  bottom: 2px;
+  left: 18px;
+  background: linear-gradient(135deg, #0284c7, #2563eb);
+  color: #ffffff;
+  text-shadow: 0 1px 2px rgba(0, 0, 0, 0.22);
   animation-delay: -2s;
 }
 @keyframes floatBadge {

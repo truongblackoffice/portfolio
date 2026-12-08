@@ -101,19 +101,19 @@ export default function Home() {
             {profile.bio || "Chào mừng bạn đến với trang web cá nhân, kho tài liệu học tập và nền tảng ôn thi trắc nghiệm thông minh tích hợp AI."}
           </p>
 
-          <div className="hero-actions" style={{ marginTop: 24 }}>
+          <div className="hero-actions" style={{ marginTop: 24, gap: 10 }}>
             {cta1Href.startsWith("#") ? (
-              <a href={cta1Href} className="btn btn-primary" id="cta-explore">{cta1Label}</a>
+              <a href={cta1Href} className="btn btn-primary" style={{ padding: "11px 20px", fontSize: ".9rem" }} id="cta-explore">{cta1Label}</a>
             ) : (
-              <Link href={cta1Href} className="btn btn-primary" id="cta-explore">{cta1Label}</Link>
+              <Link href={cta1Href} className="btn btn-primary" style={{ padding: "11px 20px", fontSize: ".9rem" }} id="cta-explore">{cta1Label}</Link>
             )}
-            <Link href={cta2Href} className="btn btn-ghost" id="cta-quiz">
+            <Link href={cta2Href} className="btn btn-ghost" style={{ padding: "11px 18px", fontSize: ".9rem" }} id="cta-quiz">
               {cta2Label}
             </Link>
-            <Link href="/documents" className="btn btn-ghost" id="cta-docs">
+            <Link href="/documents" className="btn btn-ghost" style={{ padding: "11px 18px", fontSize: ".9rem" }} id="cta-docs">
               📁 Kho tài liệu
             </Link>
-            <Link href="/blog" className="btn btn-ghost" id="cta-blog">
+            <Link href="/blog" className="btn btn-ghost" style={{ padding: "11px 18px", fontSize: ".9rem" }} id="cta-blog">
               📖 Bài viết
             </Link>
           </div>
@@ -168,48 +168,50 @@ export default function Home() {
               />
             </div>
           ) : (
-            <div className="hero-code-window glass">
+            <div className="hero-code-stage">
               <div className="floating-badge floating-badge-1">⚡ Next.js 16 Turbopack</div>
-              <div className="floating-badge floating-badge-2">🤖 Gemini AI 3.8</div>
-              <div className="window-header">
-                <div className="window-dots">
-                  <span className="window-dot red" />
-                  <span className="window-dot yellow" />
-                  <span className="window-dot green" />
+              <div className="floating-badge floating-badge-2">🤖 Gemini 4 / 3.8 AI</div>
+              <div className="hero-code-window glass">
+                <div className="window-header">
+                  <div className="window-dots">
+                    <span className="window-dot red" />
+                    <span className="window-dot yellow" />
+                    <span className="window-dot green" />
+                  </div>
+                  <div className="window-title">
+                    <span>👨‍💻 Developer.ts</span>
+                  </div>
+                  <div style={{ fontSize: ".72rem", color: "#94a3b8" }}>UTF-8</div>
                 </div>
-                <div className="window-title">
-                  <span>👨‍💻 Developer.ts</span>
-                </div>
-                <div style={{ fontSize: ".72rem", color: "var(--muted)" }}>UTF-8</div>
-              </div>
-              <div className="window-body">
-                <div>
-                  <span className="code-keyword">const</span> <span className="code-var">developer</span> = &#123;
-                </div>
-                <div style={{ paddingLeft: 18 }}>
-                  <span className="code-var">name</span>: <span className="code-str">&quot;{profile.name || "Nguyễn Mạnh Trường"}&quot;</span>,
-                </div>
-                <div style={{ paddingLeft: 18 }}>
-                  <span className="code-var">title</span>: <span className="code-str">&quot;Full-stack Developer&quot;</span>,
-                </div>
-                <div style={{ paddingLeft: 18 }}>
-                  <span className="code-var">coreStack</span>: [<span className="code-str">&quot;Next.js 16&quot;</span>, <span className="code-str">&quot;React 19&quot;</span>, <span className="code-str">&quot;Firebase&quot;</span>],
-                </div>
-                <div style={{ paddingLeft: 18 }}>
-                  <span className="code-var">aiModel</span>: <span className="code-str">&quot;Google Gemini 3.8 / 2.0&quot;</span>,
-                </div>
-                <div style={{ paddingLeft: 18 }}>
-                  <span className="code-var">platform</span>: <span className="code-str">&quot;Interactive Quiz &amp; Knowledge Hub&quot;</span>,
-                </div>
-                <div style={{ paddingLeft: 18 }}>
-                  <span className="code-var">status</span>: <span className="code-str">&quot;Building future tech experiences 🚀&quot;</span>,
-                </div>
-                <div>&#125;;</div>
-                <div style={{ marginTop: 8 }}>
-                  <span className="code-comment">{"// Tự động tối ưu hóa qua Turbopack"}</span>
-                </div>
-                <div>
-                  <span className="code-keyword">export default</span> <span className="code-var">developer</span>;
+                <div className="window-body">
+                  <div>
+                    <span className="code-keyword">const</span> <span className="code-var">developer</span> = &#123;
+                  </div>
+                  <div style={{ paddingLeft: 18 }}>
+                    <span className="code-var">name</span>: <span className="code-str">&quot;{profile.name || "Nguyễn Mạnh Trường"}&quot;</span>,
+                  </div>
+                  <div style={{ paddingLeft: 18 }}>
+                    <span className="code-var">title</span>: <span className="code-str">&quot;Full-stack Developer&quot;</span>,
+                  </div>
+                  <div style={{ paddingLeft: 18 }}>
+                    <span className="code-var">coreStack</span>: [<span className="code-str">&quot;Next.js 16&quot;</span>, <span className="code-str">&quot;React 19&quot;</span>, <span className="code-str">&quot;Firebase&quot;</span>],
+                  </div>
+                  <div style={{ paddingLeft: 18 }}>
+                    <span className="code-var">aiModel</span>: <span className="code-str">&quot;Google Gemini 4 / 3.8&quot;</span>,
+                  </div>
+                  <div style={{ paddingLeft: 18 }}>
+                    <span className="code-var">platform</span>: <span className="code-str">&quot;Interactive Quiz &amp; Knowledge Hub&quot;</span>,
+                  </div>
+                  <div style={{ paddingLeft: 18 }}>
+                    <span className="code-var">status</span>: <span className="code-str">&quot;Building future tech experiences 🚀&quot;</span>,
+                  </div>
+                  <div>&#125;;</div>
+                  <div style={{ marginTop: 8 }}>
+                    <span className="code-comment">{"// Tự động tối ưu hóa qua Turbopack"}</span>
+                  </div>
+                  <div>
+                    <span className="code-keyword">export default</span> <span className="code-var">developer</span>;
+                  </div>
                 </div>
               </div>
             </div>
