@@ -69,6 +69,11 @@ export default function Home() {
   const cta1Href = site.heroCta1?.href || "#ecosystem";
   const cta2Label = site.heroCta2?.label || "⏱️ Vào phòng thi";
   const cta2Href = site.heroCta2?.href || "/quiz";
+  const hc = site.heroCode || {};
+  const coreStackItems = String(hc.coreStack || "Next.js 16, React 19, Firebase")
+    .split(",")
+    .map((s) => s.trim())
+    .filter(Boolean);
 
   return (
     <div className="container">
@@ -169,8 +174,8 @@ export default function Home() {
             </div>
           ) : (
             <div className="hero-code-stage">
-              <div className="floating-badge floating-badge-1">⚡ Next.js 16 Turbopack</div>
-              <div className="floating-badge floating-badge-2">🤖 Gemini 4 / 3.8 AI</div>
+              {hc.badgeTop && <div className="floating-badge floating-badge-1">{hc.badgeTop}</div>}
+              {hc.badgeBottom && <div className="floating-badge floating-badge-2">{hc.badgeBottom}</div>}
               <div className="hero-code-window glass">
                 <div className="window-header">
                   <div className="window-dots">
@@ -179,7 +184,7 @@ export default function Home() {
                     <span className="window-dot green" />
                   </div>
                   <div className="window-title">
-                    <span>👨‍💻 Developer.ts</span>
+                    <span>👨‍💻 {hc.fileName || "Developer.ts"}</span>
                   </div>
                   <div style={{ fontSize: ".72rem", color: "#94a3b8" }}>UTF-8</div>
                 </div>
@@ -191,24 +196,33 @@ export default function Home() {
                     <span className="code-var">name</span>: <span className="code-str">&quot;{profile.name || "Nguyễn Mạnh Trường"}&quot;</span>,
                   </div>
                   <div style={{ paddingLeft: 18 }}>
-                    <span className="code-var">title</span>: <span className="code-str">&quot;Full-stack Developer&quot;</span>,
+                    <span className="code-var">title</span>: <span className="code-str">&quot;{hc.title || "Full-stack Developer"}&quot;</span>,
                   </div>
                   <div style={{ paddingLeft: 18 }}>
-                    <span className="code-var">coreStack</span>: [<span className="code-str">&quot;Next.js 16&quot;</span>, <span className="code-str">&quot;React 19&quot;</span>, <span className="code-str">&quot;Firebase&quot;</span>],
+                    <span className="code-var">coreStack</span>: [
+                    {coreStackItems.map((item, idx) => (
+                      <span key={`${item}-${idx}`}>
+                        {idx > 0 ? ", " : ""}
+                        <span className="code-str">&quot;{item}&quot;</span>
+                      </span>
+                    ))}
+                    ],
                   </div>
                   <div style={{ paddingLeft: 18 }}>
-                    <span className="code-var">aiModel</span>: <span className="code-str">&quot;Google Gemini 4 / 3.8&quot;</span>,
+                    <span className="code-var">aiModel</span>: <span className="code-str">&quot;{hc.aiModel || "Google Gemini 4 / 3.8"}&quot;</span>,
                   </div>
                   <div style={{ paddingLeft: 18 }}>
-                    <span className="code-var">platform</span>: <span className="code-str">&quot;Interactive Quiz &amp; Knowledge Hub&quot;</span>,
+                    <span className="code-var">platform</span>: <span className="code-str">&quot;{hc.platform || "Interactive Quiz & Knowledge Hub"}&quot;</span>,
                   </div>
                   <div style={{ paddingLeft: 18 }}>
-                    <span className="code-var">status</span>: <span className="code-str">&quot;Building future tech experiences 🚀&quot;</span>,
+                    <span className="code-var">status</span>: <span className="code-str">&quot;{hc.status || "Building future tech experiences 🚀"}&quot;</span>,
                   </div>
                   <div>&#125;;</div>
-                  <div style={{ marginTop: 8 }}>
-                    <span className="code-comment">{"// Tự động tối ưu hóa qua Turbopack"}</span>
-                  </div>
+                  {hc.comment && (
+                    <div style={{ marginTop: 8 }}>
+                      <span className="code-comment">{hc.comment}</span>
+                    </div>
+                  )}
                   <div>
                     <span className="code-keyword">export default</span> <span className="code-var">developer</span>;
                   </div>

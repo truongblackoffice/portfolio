@@ -650,6 +650,50 @@ export default function AdminAppearance() {
             </div>
           </div>
 
+          <h3 className="app-appear-sec">💻 Tùy biến Bảng Code bên phải Hero (Developer.ts)</h3>
+          <div className="app-subbox">
+            <div className="app-appear-3col">
+              <div className="field" style={{ marginBottom: 0 }}>
+                <label>Tên tệp hiển thị trên thanh tiêu đề</label>
+                <input value={f.heroCode?.fileName || ""} onChange={setNested("heroCode", "fileName")} placeholder="Developer.ts" />
+              </div>
+              <div className="field" style={{ marginBottom: 0 }}>
+                <label>Nhãn nổi góc trên phải (để trống = ẩn)</label>
+                <input value={f.heroCode?.badgeTop ?? ""} onChange={setNested("heroCode", "badgeTop")} placeholder="⚡ Next.js 16 Turbopack" />
+              </div>
+              <div className="field" style={{ marginBottom: 0 }}>
+                <label>Nhãn nổi góc dưới trái (để trống = ẩn)</label>
+                <input value={f.heroCode?.badgeBottom ?? ""} onChange={setNested("heroCode", "badgeBottom")} placeholder="🤖 Gemini 4 / 3.8 AI" />
+              </div>
+            </div>
+            <div className="app-appear-2col">
+              <div className="field" style={{ marginBottom: 0 }}>
+                <label>Dòng title</label>
+                <input value={f.heroCode?.title || ""} onChange={setNested("heroCode", "title")} placeholder="Full-stack Developer" />
+              </div>
+              <div className="field" style={{ marginBottom: 0 }}>
+                <label>Dòng coreStack (ngăn cách bằng dấu phẩy)</label>
+                <input value={f.heroCode?.coreStack || ""} onChange={setNested("heroCode", "coreStack")} placeholder="Next.js 16, React 19, Firebase" />
+              </div>
+              <div className="field" style={{ marginBottom: 0 }}>
+                <label>Dòng aiModel</label>
+                <input value={f.heroCode?.aiModel || ""} onChange={setNested("heroCode", "aiModel")} placeholder="Google Gemini 4 / 3.8" />
+              </div>
+              <div className="field" style={{ marginBottom: 0 }}>
+                <label>Dòng platform</label>
+                <input value={f.heroCode?.platform || ""} onChange={setNested("heroCode", "platform")} placeholder="Interactive Quiz & Knowledge Hub" />
+              </div>
+              <div className="field" style={{ marginBottom: 0 }}>
+                <label>Dòng status</label>
+                <input value={f.heroCode?.status || ""} onChange={setNested("heroCode", "status")} placeholder="Building future tech experiences 🚀" />
+              </div>
+              <div className="field" style={{ marginBottom: 0 }}>
+                <label>Dòng ghi chú (comment)</label>
+                <input value={f.heroCode?.comment || ""} onChange={setNested("heroCode", "comment")} placeholder="// Tự động tối ưu hóa qua Turbopack" />
+              </div>
+            </div>
+          </div>
+
           <h3 className="app-appear-sec">🦶 Chân trang (Footer Builder)</h3>
           <div className="app-appear-2col">
             <div className="field">
