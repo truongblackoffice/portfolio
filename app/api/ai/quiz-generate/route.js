@@ -7,13 +7,10 @@ export const maxDuration = 60; // Dynamic route timeout for Next.js
 
 // Danh sách các model fallback dự phòng nếu không list được models từ API
 const DEFAULT_CANDIDATE_MODELS = [
-  { apiVersion: "v1beta", model: "gemini-2.5-flash" },
-  { apiVersion: "v1beta", model: "gemini-2.0-flash" },
-  { apiVersion: "v1beta", model: "gemini-2.5-pro" },
-  { apiVersion: "v1beta", model: "gemini-1.5-flash" },
-  { apiVersion: "v1", model: "gemini-1.5-flash" },
-  { apiVersion: "v1beta", model: "gemini-1.5-pro" },
-  { apiVersion: "v1", model: "gemini-1.5-pro" },
+  { apiVersion: "v1beta", model: "gemini-4-hydrogen" },
+  { apiVersion: "v1beta", model: "gemini-3.8-flash" },
+  { apiVersion: "v1beta", model: "gemini-3.6-flash" },
+  { apiVersion: "v1beta", model: "gemini-3.5-flash-lite" },
 ];
 
 /**
@@ -89,13 +86,12 @@ async function getCandidateModelsForApiKey(apiKey) {
       if (models.length > 0) {
         const prioritized = [];
         const priorityOrder = [
-          (m) => m === "gemini-2.5-flash",
-          (m) => m.startsWith("gemini-2.5-flash") && !m.includes("lite") && !m.includes("tts"),
-          (m) => m.startsWith("gemini-2.0-flash") && !m.includes("lite") && !m.includes("thinking"),
-          (m) => m === "gemini-1.5-flash",
-          (m) => m.includes("2.5-flash"),
-          (m) => m.includes("2.0-flash"),
-          (m) => m.includes("1.5-flash"),
+          (m) => m === "gemini-4-hydrogen",
+          (m) => m.startsWith("gemini-4-hydrogen"),
+          (m) => m === "gemini-3.8-flash",
+          (m) => m.startsWith("gemini-3.8-flash"),
+          (m) => m.startsWith("gemini-3.6-flash"),
+          (m) => m.startsWith("gemini-3.5-flash"),
           (m) => m.includes("flash"),
           (m) => m.includes("pro"),
         ];

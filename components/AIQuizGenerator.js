@@ -112,11 +112,10 @@ async function extractDocumentContentClient(file, rawText) {
  */
 async function getCandidateModelsClient(apiKey) {
   const DEFAULT_MODELS = [
-    "gemini-2.5-flash",
-    "gemini-2.0-flash",
-    "gemini-2.5-pro",
-    "gemini-1.5-flash",
-    "gemini-1.5-pro",
+    "gemini-4-hydrogen",
+    "gemini-3.8-flash",
+    "gemini-3.6-flash",
+    "gemini-3.5-flash-lite",
   ];
 
   try {
@@ -136,13 +135,12 @@ async function getCandidateModelsClient(apiKey) {
 
       if (models.length > 0) {
         const priorityOrder = [
-          (m) => m === "gemini-2.5-flash",
-          (m) => m.startsWith("gemini-2.5-flash") && !m.includes("lite") && !m.includes("tts"),
-          (m) => m.startsWith("gemini-2.0-flash") && !m.includes("lite") && !m.includes("thinking"),
-          (m) => m === "gemini-1.5-flash",
-          (m) => m.includes("2.5-flash"),
-          (m) => m.includes("2.0-flash"),
-          (m) => m.includes("1.5-flash"),
+          (m) => m === "gemini-4-hydrogen",
+          (m) => m.startsWith("gemini-4-hydrogen"),
+          (m) => m === "gemini-3.8-flash",
+          (m) => m.startsWith("gemini-3.8-flash"),
+          (m) => m.startsWith("gemini-3.6-flash"),
+          (m) => m.startsWith("gemini-3.5-flash"),
           (m) => m.includes("flash"),
           (m) => m.includes("pro"),
         ];
