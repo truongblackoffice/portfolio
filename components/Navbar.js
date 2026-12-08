@@ -100,11 +100,11 @@ export default function Navbar() {
                 {user.displayName || user.email?.split("@")[0]}
               </span>
               {roleOf(user) === "admin" ? (
-                <span className="badge" style={{ fontSize: ".65rem", padding: "1px 5px", background: "hsla(262 90% 68% / .2)", color: "var(--primary)" }}>Admin</span>
+                <span className="role-badge admin">Admin</span>
               ) : roleOf(user) === "editor" ? (
-                <span className="badge" style={{ fontSize: ".65rem", padding: "1px 5px", background: "hsla(190 95% 58% / .2)", color: "var(--accent)" }}>Biên tập viên</span>
+                <span className="role-badge editor">Biên tập viên</span>
               ) : (
-                <span className="badge" style={{ fontSize: ".65rem", padding: "1px 5px", background: "hsla(160 84% 39% / .2)", color: "#10b981" }}>Thành viên</span>
+                <span className="role-badge member">Thành viên</span>
               )}
             </Link>
           ) : (
