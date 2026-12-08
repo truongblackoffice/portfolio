@@ -1,6 +1,7 @@
 "use client";
 import { useState, useRef } from "react";
 import { QUESTION_TYPES } from "@/lib/quiz";
+import { auth } from "@/lib/firebase";
 
 /**
  * Trích xuất nội dung tài liệu trực tiếp trên trình duyệt
@@ -111,11 +112,10 @@ async function extractDocumentContentClient(file, rawText) {
  */
 async function getCandidateModelsClient(apiKey) {
   const DEFAULT_MODELS = [
-    "gemini-3.8-flash",
+    "gemini-2.5-flash",
     "gemini-2.0-flash",
+    "gemini-2.5-pro",
     "gemini-1.5-flash",
-    "gemini-1.5-flash-002",
-    "gemini-1.5-flash-001",
     "gemini-1.5-pro",
   ];
 
@@ -132,17 +132,15 @@ async function getCandidateModelsClient(apiKey) {
             Array.isArray(m.supportedGenerationMethods) &&
             m.supportedGenerationMethods.includes("generateContent")
         )
-        .map((m) => m.name.replace(/^models\//, ""))
-        // Loại bỏ các model đã bị Google hạn chế / ngưng hỗ trợ như gemini-2.5-flash
-        .filter((m) => !m.includes("2.5"));
+        .map((m) => m.name.replace(/^models\//, ""));
 
       if (models.length > 0) {
         const priorityOrder = [
-          (m) => m.startsWith("gemini-3.8-flash"),
+          (m) => m === "gemini-2.5-flash",
+          (m) => m.startsWith("gemini-2.5-flash") && !m.includes("lite") && !m.includes("tts"),
           (m) => m.startsWith("gemini-2.0-flash") && !m.includes("lite") && !m.includes("thinking"),
           (m) => m === "gemini-1.5-flash",
-          (m) => m.startsWith("gemini-1.5-flash-002"),
-          (m) => m.startsWith("gemini-1.5-flash-001"),
+          (m) => m.includes("2.5-flash"),
           (m) => m.includes("2.0-flash"),
           (m) => m.includes("1.5-flash"),
           (m) => m.includes("flash"),
@@ -160,8 +158,6 @@ async function getCandidateModelsClient(apiKey) {
           if (!prioritized.includes(m)) prioritized.push(m);
         }
 
-        // Đảm bảo gemini-3.8-flash và gemini-2.0-flash luôn được ưu tiên
-        if (!prioritized.includes("gemini-3.8-flash")) prioritized.unshift("gemini-3.8-flash");
         return prioritized;
       }
     }
@@ -425,6 +421,8 @@ ${customPrompt ? `6. Yêu cầu riêng từ giáo viên: ${customPrompt}` : ""}`
               ? q.correct.map(Number).filter((c) => !isNaN(c) && c >= 0 && c < options.length)
               : [0];
             if (!correct.length) correct = [0];
+            else if ((type === "single" || type === "truefalse") && correct.length > 1) correct = [correct[0]];
+            else if (type === "multiple") correct = [...new Set(correct)].sort((a, b) => a - b);
 
             return {
               id: `q-ai-${Date.now().toString(36)}-${allQuestions.length + idx}-${Math.random().toString(36).slice(2, 6)}`,
@@ -463,8 +461,14 @@ ${customPrompt ? `6. Yêu cầu riêng từ giáo viên: ${customPrompt}` : ""}`
 
         setLoadingStep("AI đang phân tích tài liệu và biên soạn đề thi...");
 
+        const headers = {};
+        if (auth?.currentUser) {
+          headers.Authorization = `Bearer ${await auth.currentUser.getIdToken()}`;
+        }
+
         const res = await fetch("/api/ai/quiz-generate", {
           method: "POST",
+          headers,
           body: formData,
         });
 

@@ -1,18 +1,17 @@
 import { NextResponse } from "next/server";
 import mammoth from "mammoth";
 import JSZip from "jszip";
+import { verifyFirebaseRequest } from "@/lib/firebaseServerAuth";
 
 export const maxDuration = 60; // Dynamic route timeout for Next.js
 
 // Danh sách các model fallback dự phòng nếu không list được models từ API
 const DEFAULT_CANDIDATE_MODELS = [
-  { apiVersion: "v1beta", model: "gemini-3.8-flash" },
+  { apiVersion: "v1beta", model: "gemini-2.5-flash" },
   { apiVersion: "v1beta", model: "gemini-2.0-flash" },
+  { apiVersion: "v1beta", model: "gemini-2.5-pro" },
   { apiVersion: "v1beta", model: "gemini-1.5-flash" },
   { apiVersion: "v1", model: "gemini-1.5-flash" },
-  { apiVersion: "v1beta", model: "gemini-2.0-flash-exp" },
-  { apiVersion: "v1beta", model: "gemini-1.5-flash-002" },
-  { apiVersion: "v1beta", model: "gemini-1.5-flash-001" },
   { apiVersion: "v1beta", model: "gemini-1.5-pro" },
   { apiVersion: "v1", model: "gemini-1.5-pro" },
 ];
@@ -85,17 +84,16 @@ async function getCandidateModelsForApiKey(apiKey) {
             Array.isArray(m.supportedGenerationMethods) &&
             m.supportedGenerationMethods.includes("generateContent")
         )
-        .map((m) => m.name.replace(/^models\//, ""))
-        .filter((m) => !m.includes("2.5"));
+        .map((m) => m.name.replace(/^models\//, ""));
 
       if (models.length > 0) {
         const prioritized = [];
         const priorityOrder = [
-          (m) => m.startsWith("gemini-3.8-flash"),
+          (m) => m === "gemini-2.5-flash",
+          (m) => m.startsWith("gemini-2.5-flash") && !m.includes("lite") && !m.includes("tts"),
           (m) => m.startsWith("gemini-2.0-flash") && !m.includes("lite") && !m.includes("thinking"),
           (m) => m === "gemini-1.5-flash",
-          (m) => m.startsWith("gemini-1.5-flash-002"),
-          (m) => m.startsWith("gemini-1.5-flash-001"),
+          (m) => m.includes("2.5-flash"),
           (m) => m.includes("2.0-flash"),
           (m) => m.includes("1.5-flash"),
           (m) => m.includes("flash"),
@@ -186,6 +184,14 @@ async function callGeminiApi({ apiKey, contents, systemInstruction }) {
 
 export async function POST(req) {
   try {
+    const authResult = await verifyFirebaseRequest(req, {
+      requireRoles: ["admin", "editor"],
+      requirePermission: "quizzes",
+    });
+    if (!authResult.ok) {
+      return NextResponse.json({ error: authResult.error }, { status: authResult.status });
+    }
+
     const formData = await req.formData();
     const file = formData.get("file");
     const rawText = formData.get("text") || "";
@@ -368,6 +374,10 @@ ${customPrompt ? `5. LƯU Ý ĐẶC BIỆT TỪ GIÁO VIÊN: ${customPrompt}` : 
 
       if (correct.length === 0) {
         correct = [0];
+      } else if ((type === "single" || type === "truefalse") && correct.length > 1) {
+        correct = [correct[0]];
+      } else if (type === "multiple") {
+        correct = [...new Set(correct)].sort((a, b) => a - b);
       }
 
       return {

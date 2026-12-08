@@ -15,6 +15,7 @@ const OPTIMIZED_HOSTS = [
   "lh3.googleusercontent.com",
   "avatars.githubusercontent.com",
   "images.unsplash.com",
+  "supabase.co",
 ];
 
 function canOptimize(src) {

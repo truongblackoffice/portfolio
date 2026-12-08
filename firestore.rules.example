@@ -1,79 +1,264 @@
 rules_version = '2';
-// Template: Thay admin@example.com bằng email của bạn
+
+// Template: Thay admin@example.com bằng email quản trị viên của bạn
+// ===============================================================
+// Assumed Data Model
+// ===============================================================
+//
+// Roles: Super Admin (email) > DB Admin (users/{uid}.role == 'admin')
+//        > Editor (users/{uid}.role == 'editor') / Granular Permissions (users/{uid}.permissions)
+//        > Member (signed in) > Guest (unauthenticated)
+//
+// ===============================================================
+
 service cloud.firestore {
   match /databases/{database}/documents {
-    function signedIn() { return request.auth != null; }
+
+    // ===============================================================
+    // Helper Functions
+    // ===============================================================
+
+    function signedIn() {
+      return request.auth != null;
+    }
+
+    function isOwner(uid) {
+      return signedIn() && request.auth.uid == uid;
+    }
+
+    function userExists() {
+      return exists(/databases/$(database)/documents/users/$(request.auth.uid));
+    }
+
+    function me() {
+      return get(/databases/$(database)/documents/users/$(request.auth.uid)).data;
+    }
+
     function isDbAdmin() {
       return signedIn()
-        && exists(/databases/$(database)/documents/users/$(request.auth.uid))
-        && get(/databases/$(database)/documents/users/$(request.auth.uid)).data.get('role', 'member') == 'admin'
-        && get(/databases/$(database)/documents/users/$(request.auth.uid)).data.get('disabled', false) == false;
+        && userExists()
+        && me().get('role', 'member') == 'admin'
+        && me().get('disabled', false) == false;
     }
+
     function isAdmin() {
       return (signedIn() && request.auth.token.email == 'admin@example.com') || isDbAdmin();
     }
-    function me() { return get(/databases/$(database)/documents/users/$(request.auth.uid)).data; }
+
     function isEditor() {
       return isAdmin() || (signedIn()
-        && exists(/databases/$(database)/documents/users/$(request.auth.uid))
-        && (me().get('role', 'member') == 'editor' || me().get('role', 'member') == 'admin')
+        && userExists()
+        && me().get('role', 'member') in ['editor', 'admin']
         && me().get('disabled', false) == false);
     }
 
-    match /profile/{id} { allow read: if true; allow write: if isAdmin(); }
+    function hasPerm(perm) {
+      return isAdmin() || (signedIn()
+        && userExists()
+        && me().get('disabled', false) == false
+        && (me().get('role', 'member') == 'admin'
+            || (me().get('permissions', []) is list && perm in me().get('permissions', []))));
+    }
+
+    function isValidOptionalString(data, field, minLen, maxLen) {
+      return !(field in data)
+        || (data[field] is string
+            && data[field].size() >= minLen
+            && data[field].size() <= maxLen);
+    }
+
+    // ===============================================================
+    // Domain Validators (Used in both create and update)
+    // ===============================================================
+
+    function isValidUserSelfData(data) {
+      return isValidOptionalString(data, 'email', 0, 200)
+        && isValidOptionalString(data, 'displayName', 0, 120)
+        && isValidOptionalString(data, 'photoURL', 0, 1000)
+        && isValidOptionalString(data, 'bio', 0, 1000)
+        && isValidOptionalString(data, 'provider', 0, 100)
+        && (!('createdAt' in data) || data.createdAt is int || data.createdAt is timestamp)
+        && (!('lastLogin' in data) || data.lastLogin is int || data.lastLogin is timestamp)
+        && (!('updatedAt' in data) || data.updatedAt is int || data.updatedAt is timestamp);
+    }
+
+    function isValidComment(data) {
+      return data.content is string
+        && data.content.size() > 0
+        && data.content.size() <= 2000
+        && data.postId is string
+        && data.postId.size() > 0
+        && data.postId.size() <= 128
+        && isValidOptionalString(data, 'authorName', 0, 100)
+        && isValidOptionalString(data, 'authorEmail', 0, 200)
+        && isValidOptionalString(data, 'authorAvatar', 0, 1000)
+        && (!('createdAt' in data) || data.createdAt is int || data.createdAt is timestamp);
+    }
+
+    function isValidCommentAuthor(data) {
+      return (signedIn()
+          && data.uid == request.auth.uid
+          && (!('authorRole' in data)
+              || data.authorRole == 'member'
+              || (data.authorRole == 'editor' && isEditor())
+              || (data.authorRole == 'admin' && isAdmin())))
+        || (!signedIn()
+          && data.uid == 'guest'
+          && data.get('authorRole', 'guest') == 'guest');
+    }
+
+    function isValidPostViewIncrement() {
+      return resource.data.published == true
+        && (signedIn() || resource.data.membersOnly == false)
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['views'])
+        && request.resource.data.views is int
+        && request.resource.data.views == resource.data.get('views', 0) + 1;
+    }
+
+    function isValidQuizAttempt(data) {
+      return data.uid is string
+        && data.uid.size() > 0
+        && data.uid.size() <= 128
+        && data.quizId is string
+        && data.quizId.size() > 0
+        && data.quizId.size() <= 128
+        && data.percent is number
+        && data.percent >= 0
+        && data.percent <= 100
+        && data.total is int
+        && data.total > 0
+        && data.total <= 1000
+        && data.correctCount is int
+        && data.correctCount >= 0
+        && data.correctCount <= data.total
+        && (!('mode' in data) || data.mode in ['practice', 'exam'])
+        && (!('durationSec' in data) || (data.durationSec is number && data.durationSec >= 0))
+        && isValidOptionalString(data, 'quizTitle', 0, 300)
+        && isValidOptionalString(data, 'topicId', 0, 128)
+        && isValidOptionalString(data, 'userName', 0, 120)
+        && isValidOptionalString(data, 'userPhoto', 0, 1000)
+        && (!('createdAt' in data) || data.createdAt is int || data.createdAt is timestamp);
+    }
+
+    function isValidMessage(data) {
+      return data.name is string
+        && data.name.size() > 0
+        && data.name.size() <= 200
+        && data.email is string
+        && data.email.size() > 0
+        && data.email.size() <= 200
+        && isValidOptionalString(data, 'subject', 0, 200)
+        && data.message is string
+        && data.message.size() > 0
+        && data.message.size() <= 5000
+        && (!('createdAt' in data) || data.createdAt is int || data.createdAt is timestamp);
+    }
+
+    // ===============================================================
+    // Collection Rules
+    // ===============================================================
+
+    match /profile/{id} {
+      allow read: if true;
+      allow write: if isAdmin()
+        || hasPerm('profile')
+        || hasPerm('appearance')
+        || hasPerm('contact')
+        || hasPerm('security');
+    }
 
     match /posts/{id} {
       allow read: if isEditor()
+        || hasPerm('posts')
         || (resource.data.published == true && (signedIn() || resource.data.membersOnly == false));
-      allow create, delete: if isEditor();
-      allow update: if isEditor()
-        || request.resource.data.diff(resource.data).affectedKeys().hasOnly(['views']);
+      allow create, delete: if isEditor() || hasPerm('posts');
+      allow update: if isEditor() || hasPerm('posts') || isValidPostViewIncrement();
     }
+
     match /comments/{id} {
       allow read: if true;
-      allow create: if request.resource.data.content is string
-                    && request.resource.data.content.size() > 0
-                    && request.resource.data.content.size() < 2000;
+      allow create: if isValidComment(request.resource.data)
+        && isValidCommentAuthor(request.resource.data)
+        && request.resource.data.keys().hasOnly([
+          'postId', 'authorName', 'authorEmail', 'authorAvatar', 'authorRole', 'content', 'uid', 'createdAt'
+        ]);
+      allow update: if isAdmin() && isValidComment(request.resource.data);
       allow delete: if isAdmin() || (signedIn() && resource.data.uid == request.auth.uid);
-      allow update: if isAdmin();
     }
+
     match /documents/{id} {
-      allow read: if isEditor() || signedIn() || resource.data.membersOnly == false;
-      allow write: if isEditor();
+      allow read: if isEditor()
+        || hasPerm('documents')
+        || signedIn()
+        || resource.data.membersOnly == false;
+      allow write: if isEditor() || hasPerm('documents');
     }
+
     match /categories/{id} {
       allow read: if true;
-      allow write: if isEditor();
+      allow write: if isEditor() || hasPerm('categories');
     }
+
     match /quizTopics/{id} {
       allow read: if true;
-      allow write: if isEditor();
+      allow write: if isEditor() || hasPerm('quizzes');
     }
+
     match /quizzes/{id} {
       allow read: if isEditor()
+        || hasPerm('quizzes')
         || (resource.data.published == true && (signedIn() || resource.data.membersOnly == false));
-      allow write: if isEditor();
+      allow write: if isEditor() || hasPerm('quizzes');
     }
+
     match /quizAttempts/{id} {
-      allow create: if signedIn() && request.resource.data.uid == request.auth.uid;
-      allow read: if signedIn() && (resource.data.uid == request.auth.uid || isAdmin());
-      allow update, delete: if isAdmin();
+      allow read: if true;
+      allow create: if signedIn()
+        && request.resource.data.uid == request.auth.uid
+        && isValidQuizAttempt(request.resource.data)
+        && request.resource.data.keys().hasOnly([
+          'quizId', 'quizTitle', 'topicId', 'mode',
+          'correctCount', 'total', 'percent', 'durationSec',
+          'uid', 'userName', 'userPhoto', 'createdAt'
+        ]);
+      allow update: if isAdmin() && isValidQuizAttempt(request.resource.data);
+      allow delete: if isAdmin();
     }
+
     match /media/{id} {
-      allow read: if isEditor();
-      allow write: if isEditor();
+      allow read, write: if isEditor() || hasPerm('media');
     }
-    match /messages/{id} { allow create: if true; allow read, update, delete: if isAdmin(); }
+
+    match /messages/{id} {
+      allow create: if isValidMessage(request.resource.data)
+        && request.resource.data.keys().hasOnly([
+          'name', 'email', 'subject', 'message', 'createdAt'
+        ]);
+      allow read, delete: if isAdmin() || hasPerm('messages');
+      allow update: if (isAdmin() || hasPerm('messages')) && isValidMessage(request.resource.data);
+    }
 
     match /users/{uid} {
-      allow read: if signedIn() && (request.auth.uid == uid || isAdmin());
-      allow create: if signedIn() && request.auth.uid == uid
-                    && request.resource.data.disabled == false
-                    && request.resource.data.role == 'member';
-      allow update: if isAdmin() || (signedIn() && request.auth.uid == uid
-                    && request.resource.data.get('disabled', false) == resource.data.get('disabled', false)
-                    && request.resource.data.get('role', 'member') == resource.data.get('role', 'member'));
+      allow read: if isOwner(uid) || isAdmin();
+      allow create: if isAdmin()
+        || (isOwner(uid)
+            && request.resource.data.disabled == false
+            && request.resource.data.role == 'member'
+            && !('permissions' in request.resource.data)
+            && isValidUserSelfData(request.resource.data));
+      allow update: if isAdmin()
+        || (isOwner(uid)
+            && request.resource.data.get('disabled', false) == resource.data.get('disabled', false)
+            && request.resource.data.get('role', 'member') == resource.data.get('role', 'member')
+            && request.resource.data.get('permissions', null) == resource.data.get('permissions', null)
+            && request.resource.data.get('createdAt', null) == resource.data.get('createdAt', null)
+            && isValidUserSelfData(request.resource.data));
       allow delete: if isAdmin();
+    }
+
+    // Explicit default deny for any other collection
+    match /{document=**} {
+      allow read, write: if false;
     }
   }
 }
