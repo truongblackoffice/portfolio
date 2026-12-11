@@ -15,6 +15,7 @@ function doPost(e) {
     }
     const folderName = body.folderName || "Portfolio_Backups";
     const folder = getOrCreateFolder(folderName);
+    const ownerEmail = Session.getEffectiveUser().getEmail() || "";
     const action = body.action || "list";
 
     if (action === "upload") {
@@ -26,11 +27,11 @@ function doPost(e) {
       if (list.length > maxKeep) {
         list.slice(maxKeep).forEach((f) => DriveApp.getFileById(f.id).setTrashed(true));
       }
-      return jsonOut({ ok: true, file: { id: file.getId(), name: file.getName(), url: file.getUrl(), size: file.getSize() } });
+      return jsonOut({ ok: true, ownerEmail, file: { id: file.getId(), name: file.getName(), url: file.getUrl(), size: file.getSize() } });
     }
 
     if (action === "list") {
-      return jsonOut({ ok: true, files: listFolderFiles(folder) });
+      return jsonOut({ ok: true, ownerEmail, files: listFolderFiles(folder) });
     }
 
     if (action === "get") {
@@ -217,6 +218,7 @@ export default function AdminBackup() {
   const [cfg, setCfg] = useState(() => ({
     webhookUrl: site?.driveBackup?.webhookUrl || "",
     webhookSecret: site?.driveBackup?.webhookSecret || "",
+    webhookEmail: site?.driveBackup?.webhookEmail || "",
     folderName: site?.driveBackup?.folderName || "Portfolio_Backups",
     maxKeep: site?.driveBackup?.maxKeep ?? 10,
     oauthClientId: site?.driveBackup?.oauthClientId || process.env.NEXT_PUBLIC_GOOGLE_DRIVE_CLIENT_ID || "",
@@ -231,6 +233,11 @@ export default function AdminBackup() {
 
   const activeAccount = oauthAccounts.find((a) => a.email === activeEmail) || oauthAccounts.find((a) => a.token) || null;
   const connectedEnabledAccounts = oauthAccounts.filter((a) => a.token && a.enabled !== false);
+  const normEmail = (e) => String(e || "").trim().toLowerCase();
+  const isWebhookSameAsConnectedOAuth = Boolean(
+    cfg.webhookEmail &&
+    connectedEnabledAccounts.some((a) => normEmail(a.email) === normEmail(cfg.webhookEmail))
+  );
 
   // Gom toàn bộ dữ liệu để sao lưu
   const collectBackupData = async () => {
@@ -549,7 +556,10 @@ export default function AdminBackup() {
     try {
       const data = await callWebhook("list");
       setWebhookFiles(data.files || []);
-      setMsg(`✅ Đã tải danh sách (${(data.files || []).length} bản sao lưu) từ Google Apps Script.`);
+      if (data.ownerEmail && normEmail(data.ownerEmail) !== normEmail(cfg.webhookEmail)) {
+        setCfg((c) => ({ ...c, webhookEmail: data.ownerEmail }));
+      }
+      setMsg(`✅ Đã tải danh sách (${(data.files || []).length} bản sao lưu) từ Google Apps Script${data.ownerEmail ? ` (${data.ownerEmail})` : ""}.`);
     } catch (e) {
       setErr(e.message);
     }
@@ -557,11 +567,38 @@ export default function AdminBackup() {
   };
 
   const uploadWebhookBackup = async () => {
-    setBusy(true); setMsg(""); setErr("");
+    setMsg(""); setErr("");
+    // Điều kiện chống sao lưu trùng: nếu đã kết nối OAuth với cùng 1 tài khoản thì bỏ qua Apps Script
+    if (isWebhookSameAsConnectedOAuth) {
+      setErr(
+        `⚠️ Tài khoản "${cfg.webhookEmail}" đang được kết nối & bật sao lưu qua Google Drive OAuth nên đã bỏ qua sao lưu bằng Apps Script để tránh trùng lặp. (Nếu là tài khoản Drive khác thì vẫn hoạt động bình thường).`
+      );
+      return;
+    }
+
+    setBusy(true);
     try {
+      // Nếu chưa biết email sở hữu Apps Script và đang có OAuth kết nối, tự kiểm tra nhanh trước khi upload
+      if (!cfg.webhookEmail && connectedEnabledAccounts.length > 0) {
+        const probe = await callWebhook("list");
+        if (probe.ownerEmail) {
+          setCfg((c) => ({ ...c, webhookEmail: probe.ownerEmail }));
+          if (connectedEnabledAccounts.some((a) => normEmail(a.email) === normEmail(probe.ownerEmail))) {
+            setErr(
+              `⚠️ Phát hiện Apps Script dùng chung tài khoản "${probe.ownerEmail}" đang kết nối qua Google Drive OAuth — đã hủy sao lưu trùng qua Apps Script.`
+            );
+            setBusy(false);
+            return;
+          }
+        }
+      }
+
       const backupData = await collectBackupData();
       const filename = `backup_portfolio_${new Date().toISOString().replace(/[:.]/g, "-").slice(0, 19)}.json`;
-      await callWebhook("upload", { filename, content: JSON.stringify(backupData, null, 2) });
+      const resData = await callWebhook("upload", { filename, content: JSON.stringify(backupData, null, 2) });
+      if (resData.ownerEmail && !cfg.webhookEmail) {
+        setCfg((c) => ({ ...c, webhookEmail: resData.ownerEmail }));
+      }
       setMsg(`☁️ Đã đẩy "${filename}" lên Google Drive qua Apps Script!`);
       const list = await callWebhook("list");
       setWebhookFiles(list.files || []);
@@ -910,7 +947,7 @@ export default function AdminBackup() {
         {/* === SUB-TAB APPS SCRIPT WEBHOOK === */}
         {driveTab === "webhook" && (
           <div style={{ display: "grid", gap: 14 }}>
-            <div className="app-appear-2col">
+            <div className="app-appear-3col">
               <div className="field" style={{ marginBottom: 0 }}>
                 <label>Google Apps Script Web App URL</label>
                 <input
@@ -928,10 +965,38 @@ export default function AdminBackup() {
                   placeholder="Nhập Secret Key..."
                 />
               </div>
+              <div className="field" style={{ marginBottom: 0 }}>
+                <label>Gmail của Apps Script (tự nhận diện / nhập tay)</label>
+                <input
+                  value={cfg.webhookEmail}
+                  onChange={(e) => setCfg((c) => ({ ...c, webhookEmail: e.target.value }))}
+                  placeholder="example@gmail.com"
+                />
+              </div>
             </div>
 
+            {isWebhookSameAsConnectedOAuth && (
+              <div
+                style={{
+                  padding: "10px 14px",
+                  borderRadius: 12,
+                  border: "1px solid rgba(245, 158, 11, 0.45)",
+                  background: "rgba(245, 158, 11, 0.12)",
+                  fontSize: ".84rem",
+                }}
+              >
+                ⚠️ Tài khoản <b>{cfg.webhookEmail}</b> đang được kết nối &amp; bật sao lưu bên <b>Google Drive OAuth</b> → hệ thống sẽ <b>không sao lưu trùng qua Apps Script</b>. Nếu bạn dùng Gmail khác cho Apps Script (hoặc tắt/ngắt OAuth của tài khoản này), Apps Script sẽ hoạt động bình thường.
+              </div>
+            )}
+
             <div style={{ display: "flex", gap: 10, flexWrap: "wrap" }}>
-              <button type="button" className="btn btn-primary btn-sm" onClick={uploadWebhookBackup} disabled={busy}>
+              <button
+                type="button"
+                className="btn btn-primary btn-sm"
+                onClick={uploadWebhookBackup}
+                disabled={busy || isWebhookSameAsConnectedOAuth}
+                title={isWebhookSameAsConnectedOAuth ? "Đã tắt vì trùng tài khoản Google Drive OAuth đang kết nối" : "Sao lưu lên Drive qua Apps Script"}
+              >
                 ☁️ Sao lưu lên Drive ngay
               </button>
               <button type="button" className="btn btn-ghost btn-sm" onClick={listWebhookFiles} disabled={busy}>
