@@ -5,6 +5,7 @@ import ReactMarkdown from "react-markdown";
 import { letterOf, normOptions } from "@/components/QuizParts";
 import { QUESTION_TYPES, shuffle } from "@/lib/quiz";
 import { useSite } from "@/lib/SiteContext";
+import { trackEvent } from "@/lib/clientLogger";
 
 const PRINT_MODES = [
   {
@@ -271,6 +272,12 @@ export default function QuizPrintModal({
   const examCode = shuffleQs ? String(shuffleSeed).padStart(3, "0") : "";
 
   const handlePrint = () => {
+    trackEvent({
+      level: "info",
+      source: "print",
+      message: `In đề / Xuất PDF "${title}" (Chế độ: ${printMode}, ${totalCount} câu)`,
+      meta: { printMode, totalCount },
+    });
     document.body.classList.add("printing-quiz");
     setTimeout(() => {
       window.print();

@@ -52,6 +52,7 @@ export default function AdminLogs() {
     log_api_errors: true,
     log_security: true,
     log_audit: true,
+    log_visitor_activity: true,
     retention_days: 30,
   });
   const [levelFilter, setLevelFilter] = useState("");
@@ -299,7 +300,16 @@ export default function AdminLogs() {
                   checked={!!settings.log_audit}
                   onChange={(e) => updateSetting({ log_audit: e.target.checked })}
                 />
-                <span>👤 Thao tác quản trị (AUDIT/INFO)</span>
+                <span>👤 Thao tác quản trị &amp; tài khoản (AUDIT)</span>
+              </label>
+              <label className="quiz-check app-toggle-card">
+                <input
+                  type="checkbox"
+                  disabled={!settings.enabled}
+                  checked={settings.log_visitor_activity !== false}
+                  onChange={(e) => updateSetting({ log_visitor_activity: e.target.checked })}
+                />
+                <span>🌐 Lượt xem trang &amp; hoạt động khách (IP/Thiết bị)</span>
               </label>
             </div>
           </div>
@@ -400,7 +410,24 @@ export default function AdminLogs() {
                           <code style={{ fontSize: ".76rem", color: "var(--accent)" }}>{item.route}</code>
                         )}
                         {item.actor_email && (
-                          <span className="muted" style={{ fontSize: ".76rem" }}>· {item.actor_email}</span>
+                          <span className="muted" style={{ fontSize: ".76rem", fontWeight: 600 }}>
+                            · {item.meta?.isGuest ? `👤 ${item.actor_email}` : `📧 ${item.actor_email}`}
+                          </span>
+                        )}
+                        {item.meta?.ip && !String(item.actor_email || "").includes(item.meta.ip) && (
+                          <span className="muted" style={{ fontSize: ".74rem" }}>
+                            · 🌐 {item.meta.ip}{item.meta.location ? ` (${item.meta.location})` : ""}
+                          </span>
+                        )}
+                        {item.meta?.location && String(item.actor_email || "").includes(item.meta.ip || "__") && (
+                          <span className="muted" style={{ fontSize: ".74rem" }}>
+                            · 📍 {item.meta.location}
+                          </span>
+                        )}
+                        {item.meta?.device && (
+                          <span className="muted" style={{ fontSize: ".74rem" }}>
+                            · 💻 {item.meta.device}
+                          </span>
                         )}
                       </div>
                       <div style={{ fontSize: ".9rem", wordBreak: "break-word" }}>{item.message}</div>

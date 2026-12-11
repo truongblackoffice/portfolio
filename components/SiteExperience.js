@@ -1,9 +1,10 @@
 "use client";
-import { useEffect, useState, useSyncExternalStore } from "react";
+import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useSite } from "@/lib/SiteContext";
 import { watchAuth, canEdit } from "@/lib/db";
+import { trackEvent } from "@/lib/clientLogger";
 
 const SEASONAL_ITEMS = Array.from({ length: 16 }, (_, i) => ({
   id: i,
@@ -34,8 +35,25 @@ export default function SiteExperience() {
   const mounted = useSyncExternalStore(() => () => {}, () => true, () => false);
   const [user, setUser] = useState(undefined);
   const [popupDismissed, setPopupDismissed] = useState(false);
+  const lastTrackedPath = useRef("");
 
   useEffect(() => watchAuth((u) => setUser(u || null)), []);
+
+  // Ghi nhận lượt truy cập trang (khách & thành viên) — bỏ qua /admin để tránh tự spam
+  useEffect(() => {
+    if (!mounted || !pathname || pathname.startsWith("/admin")) return;
+    if (lastTrackedPath.current === pathname) return;
+    lastTrackedPath.current = pathname;
+    const timer = setTimeout(() => {
+      trackEvent({
+        level: "info",
+        source: "visitor",
+        route: pathname,
+        message: `Truy cập trang ${pathname}`,
+      });
+    }, 600);
+    return () => clearTimeout(timer);
+  }, [mounted, pathname]);
 
   // Nạp Google Analytics 4 động nếu Admin cấu hình Measurement ID hợp lệ (G-XXXXXXXX)
   useEffect(() => {
