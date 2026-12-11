@@ -546,7 +546,16 @@ export default function AdminBackup() {
         ...extra,
       }),
     });
-    const data = await res.json();
+    const rawText = await res.text();
+    let data;
+    try {
+      data = JSON.parse(rawText);
+    } catch {
+      if (res.status === 413) {
+        throw new Error("Dữ liệu sao lưu vượt quá giới hạn 4.5MB của Vercel Serverless. Hãy dùng phương án Google Drive API (OAuth) hoặc tải file JSON về máy.");
+      }
+      throw new Error(`Máy chủ trả về phản hồi không phải JSON (HTTP ${res.status}). Hãy tải lại trang (Ctrl+F5) và thử lại.`);
+    }
     if (!res.ok || data.error) throw new Error(data.error || `Lỗi ${res.status}`);
     return data;
   };
@@ -595,7 +604,7 @@ export default function AdminBackup() {
 
       const backupData = await collectBackupData();
       const filename = `backup_portfolio_${new Date().toISOString().replace(/[:.]/g, "-").slice(0, 19)}.json`;
-      const resData = await callWebhook("upload", { filename, content: JSON.stringify(backupData, null, 2) });
+      const resData = await callWebhook("upload", { filename, content: JSON.stringify(backupData) });
       if (resData.ownerEmail && !cfg.webhookEmail) {
         setCfg((c) => ({ ...c, webhookEmail: resData.ownerEmail }));
       }

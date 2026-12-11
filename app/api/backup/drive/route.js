@@ -47,7 +47,7 @@ export async function POST(req) {
 
     const res = await fetch(webhookUrl, {
       method: "POST",
-      headers: { "Content-Type": "application/json" },
+      headers: { "Content-Type": "text/plain;charset=utf-8" },
       body: JSON.stringify(payload),
       redirect: "follow",
       cache: "no-store",
@@ -58,8 +58,18 @@ export async function POST(req) {
     try {
       data = JSON.parse(rawText);
     } catch {
+      const snippet = rawText.replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").trim().slice(0, 140);
+      await writeAppLog({
+        level: "error",
+        source: "backup",
+        route: "/api/backup/drive",
+        message: `Apps Script không trả JSON (HTTP ${res.status}): ${snippet}`,
+        actorEmail: auth.user.email,
+      });
       return NextResponse.json(
-        { error: `Google Apps Script không trả về JSON hợp lệ (${res.status}). Hãy kiểm tra lại quyền Web App = Anyone.` },
+        {
+          error: `Google Apps Script không trả về JSON hợp lệ (HTTP ${res.status}). Hãy đảm bảo URL kết thúc bằng /exec và đã chọn "Ai có quyền truy cập = Bất kỳ ai (Anyone)".`,
+        },
         { status: 502 }
       );
     }
