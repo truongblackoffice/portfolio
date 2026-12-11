@@ -229,6 +229,7 @@ export default function AdminBackup() {
   const [activeEmail, setActiveEmail] = useState("");
   const [oauthFiles, setOauthFiles] = useState([]);
   const [webhookFiles, setWebhookFiles] = useState([]);
+  const [fileFilter, setFileFilter] = useState("all"); // all | web | logs
   const [showScript, setShowScript] = useState(false);
 
   const activeAccount = oauthAccounts.find((a) => a.email === activeEmail) || oauthAccounts.find((a) => a.token) || null;
@@ -239,24 +240,35 @@ export default function AdminBackup() {
     connectedEnabledAccounts.some((a) => normEmail(a.email) === normEmail(cfg.webhookEmail))
   );
 
-  // Gom toàn bộ dữ liệu để sao lưu
-  const collectBackupData = async () => {
-    const [profile, posts, documents, messages, users, quizzes, quizTopics] = await Promise.all([
+  const getFileKind = (name = "") => (String(name).toLowerCase().startsWith("backup_logs_") ? "logs" : "web");
+
+  // 1. Gom dữ liệu Cấu hình & Nội dung Web (KHÔNG gồm App Logs, tự động ẩn webhookSecret)
+  const collectWebBackupData = async () => {
+    const [profileRaw, posts, documents, categories, messages, users, quizzes, quizTopics] = await Promise.all([
       getProfile(),
       listItems("posts"),
       listItems("documents"),
+      listItems("categories"),
       listItems("messages"),
       listItems("users"),
       listItems("quizzes"),
       listItems("quizTopics"),
     ]);
 
+    // Ẩn mã bí mật webhookSecret trước khi xuất file backup
+    const profile = profileRaw ? JSON.parse(JSON.stringify(profileRaw)) : null;
+    if (profile?.site?.driveBackup?.webhookSecret) {
+      profile.site.driveBackup.webhookSecret = "";
+    }
+
     return {
+      backupType: "web",
       exportedAt: new Date().toISOString(),
-      version: "1.1",
+      version: "1.2",
       profile,
       posts,
       documents,
+      categories,
       messages,
       users,
       quizzes,
@@ -264,12 +276,67 @@ export default function AdminBackup() {
     };
   };
 
-  // Khôi phục dữ liệu từ object JSON
+  // 2. Gom riêng dữ liệu Nhật ký (App Logs + Cài đặt Log trên Supabase)
+  const collectLogsBackupData = async () => {
+    const idToken = await auth?.currentUser?.getIdToken();
+    const res = await fetch("/api/admin/logs?limit=2000&export=1", {
+      headers: idToken ? { Authorization: `Bearer ${idToken}` } : {},
+      cache: "no-store",
+    });
+    const data = await res.json();
+    if (!res.ok) throw new Error(data?.error || `Không tải được Nhật ký Logs (${res.status}).`);
+    return {
+      backupType: "logs",
+      exportedAt: new Date().toISOString(),
+      version: "1.0",
+      total: data.total ?? (data.logs?.length || 0),
+      settings: data.settings || {},
+      logs: data.logs || [],
+    };
+  };
+
+  const buildBackupPayload = async (kind) => {
+    const ts = new Date().toISOString().replace(/[:.]/g, "-").slice(0, 19);
+    if (kind === "logs") {
+      const data = await collectLogsBackupData();
+      return { data, filename: `backup_logs_${ts}.json`, label: `Nhật ký Logs (${data.logs.length} dòng)` };
+    }
+    const data = await collectWebBackupData();
+    return {
+      data,
+      filename: `backup_web_${ts}.json`,
+      label: `Cấu hình Web (${data.posts.length} bài viết, ${data.documents.length} tài liệu, ${data.quizzes.length} bộ đề)`,
+    };
+  };
+
+  // Khôi phục dữ liệu an toàn theo đúng loại file (web hoặc logs)
   const restoreBackupData = async (data, sourceName) => {
-    if (!confirm(`Bạn có chắc muốn khôi phục dữ liệu từ "${sourceName}"? Dữ liệu mới sẽ được ghi đè/bổ sung.`)) {
+    const isLogsBackup = data?.backupType === "logs" || (Array.isArray(data?.logs) && !data?.profile && !data?.posts);
+    if (isLogsBackup) {
+      const count = Array.isArray(data.logs) ? data.logs.length : 0;
+      if (data.settings && confirm(`Tệp "${sourceName}" là bản lưu trữ Nhật ký Logs (${count} dòng).\nBạn có muốn khôi phục lại Cài đặt bật/tắt Log từ tệp này không? (Không ghi đè nội dung web)`)) {
+        const idToken = await auth?.currentUser?.getIdToken();
+        const res = await fetch("/api/admin/logs", {
+          method: "PATCH",
+          headers: {
+            "Content-Type": "application/json",
+            ...(idToken ? { Authorization: `Bearer ${idToken}` } : {}),
+          },
+          body: JSON.stringify(data.settings),
+        });
+        if (!res.ok) throw new Error("Không khôi phục được cài đặt Log.");
+        return "logs";
+      }
+      return false;
+    }
+
+    if (!confirm(`Bạn có chắc muốn khôi phục Cấu hình & Nội dung Web từ "${sourceName}"? Dữ liệu mới sẽ được ghi đè/bổ sung.`)) {
       return false;
     }
     if (data.profile) await saveProfile(data.profile);
+    if (Array.isArray(data.categories)) {
+      for (const c of data.categories) await saveItem("categories", c);
+    }
     if (Array.isArray(data.posts)) {
       for (const post of data.posts) await saveItem("posts", post);
     }
@@ -285,7 +352,7 @@ export default function AdminBackup() {
     if (Array.isArray(data.quizzes)) {
       for (const q of data.quizzes) await saveItem("quizzes", q);
     }
-    return true;
+    return "web";
   };
 
   // Lưu cấu hình Google Drive vào site config
@@ -303,15 +370,14 @@ export default function AdminBackup() {
   };
 
   // --- LOCAL EXPORT / IMPORT ---
-  const handleExport = async () => {
+  const handleExport = async (kind = "web") => {
     setBusy(true); setMsg(""); setErr("");
     try {
-      const backupData = await collectBackupData();
-      const jsonStr = JSON.stringify(backupData, null, 2);
+      const { data, filename, label } = await buildBackupPayload(kind);
+      const jsonStr = JSON.stringify(data, null, 2);
       const blob = new Blob([jsonStr], { type: "application/json" });
       const url = URL.createObjectURL(blob);
       const a = document.createElement("a");
-      const filename = `backup_portfolio_${new Date().toISOString().slice(0, 10)}.json`;
       a.href = url;
       a.download = filename;
       document.body.appendChild(a);
@@ -319,7 +385,7 @@ export default function AdminBackup() {
       document.body.removeChild(a);
       URL.revokeObjectURL(url);
 
-      setMsg(`✅ Xuất thành công file "${filename}" (${backupData.posts.length} bài viết, ${backupData.documents.length} tài liệu, ${backupData.quizzes.length} bộ đề)!`);
+      setMsg(`✅ Xuất thành công "${filename}" — ${label}!`);
     } catch (e) {
       setErr("Lỗi khi xuất dữ liệu: " + e.message);
     }
@@ -332,8 +398,9 @@ export default function AdminBackup() {
     setBusy(true); setMsg(""); setErr("");
     try {
       const data = JSON.parse(await file.text());
-      const ok = await restoreBackupData(data, file.name);
-      if (ok) setMsg("✅ Đã nhập thành công toàn bộ dữ liệu từ file! Hãy tải lại trang để thấy thay đổi.");
+      const resType = await restoreBackupData(data, file.name);
+      if (resType === "logs") setMsg(`✅ Đã khôi phục Cài đặt Nhật ký từ "${file.name}"!`);
+      else if (resType === "web") setMsg("✅ Đã khôi phục thành công Cấu hình & Nội dung Web! Hãy tải lại trang để thấy thay đổi.");
     } catch (e) {
       setErr("Lỗi khi đọc và khôi phục file: " + e.message);
     }
@@ -461,7 +528,7 @@ export default function AdminBackup() {
     return created;
   };
 
-  const uploadOAuthBackup = async (targetAccount = null) => {
+  const uploadOAuthBackup = async (targetAccount = null, kind = "web") => {
     const targets = targetAccount ? [targetAccount] : connectedEnabledAccounts;
     if (!targets.length) {
       setErr("Chưa có tài khoản Google Drive nào đang kết nối và được bật sao lưu.");
@@ -469,8 +536,7 @@ export default function AdminBackup() {
     }
     setBusy(true); setMsg(""); setErr("");
     try {
-      const backupData = await collectBackupData();
-      const filename = `backup_portfolio_${new Date().toISOString().replace(/[:.]/g, "-").slice(0, 19)}.json`;
+      const { data: backupData, filename, label } = await buildBackupPayload(kind);
       const nowIso = new Date().toISOString();
       const doneEmails = [];
 
@@ -485,7 +551,7 @@ export default function AdminBackup() {
         persistAccounts(next);
         return next;
       });
-      setMsg(`☁️ Đã sao lưu thành công "${filename}" lên ${doneEmails.length} tài khoản: ${doneEmails.join(", ")}`);
+      setMsg(`☁️ Đã sao lưu ${label} ("${filename}") lên ${doneEmails.length} tài khoản: ${doneEmails.join(", ")}`);
       const viewAcc = targetAccount || activeAccount || targets[0];
       if (viewAcc?.token) await listOAuthFiles(viewAcc.token, viewAcc.email);
     } catch (e) {
@@ -575,7 +641,7 @@ export default function AdminBackup() {
     setBusy(false);
   };
 
-  const uploadWebhookBackup = async () => {
+  const uploadWebhookBackup = async (kind = "web") => {
     setMsg(""); setErr("");
     // Điều kiện chống sao lưu trùng: nếu đã kết nối OAuth với cùng 1 tài khoản thì bỏ qua Apps Script
     if (isWebhookSameAsConnectedOAuth) {
@@ -602,13 +668,12 @@ export default function AdminBackup() {
         }
       }
 
-      const backupData = await collectBackupData();
-      const filename = `backup_portfolio_${new Date().toISOString().replace(/[:.]/g, "-").slice(0, 19)}.json`;
+      const { data: backupData, filename, label } = await buildBackupPayload(kind);
       const resData = await callWebhook("upload", { filename, content: JSON.stringify(backupData) });
       if (resData.ownerEmail && !cfg.webhookEmail) {
         setCfg((c) => ({ ...c, webhookEmail: resData.ownerEmail }));
       }
-      setMsg(`☁️ Đã đẩy "${filename}" lên Google Drive qua Apps Script!`);
+      setMsg(`☁️ Đã đẩy ${label} ("${filename}") lên Google Drive qua Apps Script!`);
       const list = await callWebhook("list");
       setWebhookFiles(list.files || []);
     } catch (e) {
@@ -658,13 +723,16 @@ export default function AdminBackup() {
 
         <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(280px, 1fr))", gap: 16 }}>
           <div className="app-subbox">
-            <h3 style={{ margin: 0, fontSize: "1.02rem" }}>📥 Xuất về máy (Export JSON)</h3>
+            <h3 style={{ margin: 0, fontSize: "1.02rem" }}>📥 Xuất về máy (Tách riêng Web &amp; Logs)</h3>
             <p className="muted" style={{ fontSize: ".86rem", margin: 0 }}>
-              Tải 1 tệp `.json` chứa toàn bộ Bài viết, Tài liệu, Bộ đề, Hồ sơ, Giao diện và Tin nhắn.
+              Chọn xuất riêng <b>Cấu hình &amp; Nội dung Web</b> (tự ẩn khóa bí mật) hoặc xuất riêng <b>Nhật ký Logs</b> từ Supabase.
             </p>
-            <div>
-              <button className="btn btn-primary btn-sm" onClick={handleExport} disabled={busy}>
-                {busy ? "Đang xử lý..." : "⬇ Tải file sao lưu (.JSON)"}
+            <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
+              <button className="btn btn-primary btn-sm" onClick={() => handleExport("web")} disabled={busy}>
+                {busy ? "Đang xử lý..." : "⚙️ Tải Cấu hình Web (.JSON)"}
+              </button>
+              <button className="btn btn-ghost btn-sm" onClick={() => handleExport("logs")} disabled={busy}>
+                {busy ? "Đang xử lý..." : "📜 Tải Nhật ký Logs (.JSON)"}
               </button>
             </div>
           </div>
@@ -753,14 +821,24 @@ export default function AdminBackup() {
                 {oauthAccounts.length > 0 ? "➕ Thêm / Kết nối tài khoản Google" : "🔐 Kết nối Google Drive"}
               </button>
               {connectedEnabledAccounts.length > 0 && (
-                <button
-                  type="button"
-                  className="btn btn-primary btn-sm"
-                  onClick={() => uploadOAuthBackup(null)}
-                  disabled={busy}
-                >
-                  ☁️ Sao lưu lên {connectedEnabledAccounts.length} tài khoản đang bật
-                </button>
+                <>
+                  <button
+                    type="button"
+                    className="btn btn-primary btn-sm"
+                    onClick={() => uploadOAuthBackup(null, "web")}
+                    disabled={busy}
+                  >
+                    ⚙️ Lưu Cấu hình Web ({connectedEnabledAccounts.length})
+                  </button>
+                  <button
+                    type="button"
+                    className="btn btn-ghost btn-sm"
+                    onClick={() => uploadOAuthBackup(null, "logs")}
+                    disabled={busy}
+                  >
+                    📜 Lưu Nhật ký Logs ({connectedEnabledAccounts.length})
+                  </button>
+                </>
               )}
               {activeAccount?.token && (
                 <button type="button" className="btn btn-ghost btn-sm" onClick={() => listOAuthFiles()} disabled={busy}>
@@ -856,11 +934,20 @@ export default function AdminBackup() {
                               <button
                                 type="button"
                                 className="btn btn-primary btn-sm"
-                                onClick={() => uploadOAuthBackup(acc)}
+                                onClick={() => uploadOAuthBackup(acc, "web")}
                                 disabled={busy || acc.enabled === false}
-                                title={acc.enabled === false ? "Hãy tích bật sao lưu cho tài khoản này trước" : "Sao lưu ngay lên tài khoản này"}
+                                title={acc.enabled === false ? "Hãy tích bật sao lưu cho tài khoản này trước" : "Sao lưu Cấu hình & Nội dung Web lên tài khoản này"}
                               >
-                                ☁️ Sao lưu
+                                ⚙️ Lưu Web
+                              </button>
+                              <button
+                                type="button"
+                                className="btn btn-ghost btn-sm"
+                                onClick={() => uploadOAuthBackup(acc, "logs")}
+                                disabled={busy || acc.enabled === false}
+                                title={acc.enabled === false ? "Hãy tích bật sao lưu cho tài khoản này trước" : "Sao lưu riêng Nhật ký Logs lên tài khoản này"}
+                              >
+                                📜 Lưu Logs
                               </button>
                               <button
                                 type="button"
@@ -905,48 +992,82 @@ export default function AdminBackup() {
 
             {activeAccount?.token && (
               <div style={{ display: "grid", gap: 8 }}>
-                <div className="muted" style={{ fontSize: ".82rem", fontWeight: 600 }}>
-                  📁 Các bản sao lưu trên <b>{activeAccount.email}</b> ({oauthFiles.length} tệp):
+                <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: 8 }}>
+                  <div className="muted" style={{ fontSize: ".82rem", fontWeight: 600 }}>
+                    📁 Các bản sao lưu trên <b>{activeAccount.email}</b> ({oauthFiles.length} tệp):
+                  </div>
+                  <div style={{ display: "flex", gap: 6 }}>
+                    {[["all", "Tất cả"], ["web", "⚙️ Web"], ["logs", "📜 Logs"]].map(([k, lbl]) => (
+                      <button
+                        key={k}
+                        type="button"
+                        className={`chip ${fileFilter === k ? "on" : ""}`}
+                        style={{ padding: "3px 10px", fontSize: ".74rem" }}
+                        onClick={() => setFileFilter(k)}
+                      >
+                        {lbl}
+                      </button>
+                    ))}
+                  </div>
                 </div>
-                {oauthFiles.length === 0 ? (
-                  <div className="muted" style={{ fontSize: ".84rem" }}>Chưa có bản sao lưu nào trong thư mục {cfg.folderName || "Portfolio_Backups"}.</div>
+                {oauthFiles.filter((f) => fileFilter === "all" || getFileKind(f.name) === fileFilter).length === 0 ? (
+                  <div className="muted" style={{ fontSize: ".84rem" }}>Chưa có bản sao lưu phù hợp trong thư mục {cfg.folderName || "Portfolio_Backups"}.</div>
                 ) : (
-                  oauthFiles.map((f) => (
-                    <div
-                      key={f.id}
-                      style={{
-                        display: "flex",
-                        justifyContent: "space-between",
-                        alignItems: "center",
-                        gap: 10,
-                        padding: "10px 14px",
-                        borderRadius: 12,
-                        border: "1px solid var(--glass-border)",
-                        background: "var(--glass)",
-                        flexWrap: "wrap",
-                      }}
-                    >
-                      <div>
-                        <b style={{ fontSize: ".88rem" }}>{f.name}</b>
-                        <div className="muted" style={{ fontSize: ".78rem" }}>
-                          {fmtSize(f.size)} · {f.modifiedTime ? new Date(f.modifiedTime).toLocaleString("vi-VN") : ""}
+                  oauthFiles
+                    .filter((f) => fileFilter === "all" || getFileKind(f.name) === fileFilter)
+                    .map((f) => {
+                      const kind = getFileKind(f.name);
+                      return (
+                        <div
+                          key={f.id}
+                          style={{
+                            display: "flex",
+                            justifyContent: "space-between",
+                            alignItems: "center",
+                            gap: 10,
+                            padding: "10px 14px",
+                            borderRadius: 12,
+                            border: "1px solid var(--glass-border)",
+                            background: "var(--glass)",
+                            flexWrap: "wrap",
+                          }}
+                        >
+                          <div>
+                            <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
+                              <span
+                                style={{
+                                  fontSize: ".68rem",
+                                  fontWeight: 700,
+                                  padding: "2px 7px",
+                                  borderRadius: 999,
+                                  background: kind === "logs" ? "rgba(59, 130, 246, 0.18)" : "rgba(139, 92, 246, 0.18)",
+                                  color: kind === "logs" ? "#60a5fa" : "#c084fc",
+                                }}
+                              >
+                                {kind === "logs" ? "📜 Logs" : "⚙️ Web"}
+                              </span>
+                              <b style={{ fontSize: ".88rem" }}>{f.name}</b>
+                            </div>
+                            <div className="muted" style={{ fontSize: ".78rem", marginTop: 2 }}>
+                              {fmtSize(f.size)} · {f.modifiedTime ? new Date(f.modifiedTime).toLocaleString("vi-VN") : ""}
+                            </div>
+                          </div>
+                          <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
+                            {f.webViewLink && (
+                              <a href={f.webViewLink} target="_blank" rel="noreferrer" className="btn btn-ghost btn-sm">
+                                Mở Drive ↗
+                              </a>
+                            )}
+                            <button type="button" className="btn btn-ghost btn-sm" onClick={() => restoreOAuthFile(f)} disabled={busy}>
+                              ↩ Khôi phục
+                            </button>
+                            <button type="button" className="btn btn-danger btn-sm" onClick={() => deleteOAuthFile(f)} disabled={busy}>
+                              Xóa
+                            </button>
+                          </div>
                         </div>
-                      </div>
-                      <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
-                        {f.webViewLink && (
-                          <a href={f.webViewLink} target="_blank" rel="noreferrer" className="btn btn-ghost btn-sm">
-                            Mở Drive ↗
-                          </a>
-                        )}
-                        <button type="button" className="btn btn-ghost btn-sm" onClick={() => restoreOAuthFile(f)} disabled={busy}>
-                          ↩ Khôi phục
-                        </button>
-                        <button type="button" className="btn btn-danger btn-sm" onClick={() => deleteOAuthFile(f)} disabled={busy}>
-                          Xóa
-                        </button>
-                      </div>
-                    </div>
-                  ))
+                      );
+                    })
                 )}
               </div>
             )}
@@ -1002,11 +1123,20 @@ export default function AdminBackup() {
               <button
                 type="button"
                 className="btn btn-primary btn-sm"
-                onClick={uploadWebhookBackup}
+                onClick={() => uploadWebhookBackup("web")}
                 disabled={busy || isWebhookSameAsConnectedOAuth}
-                title={isWebhookSameAsConnectedOAuth ? "Đã tắt vì trùng tài khoản Google Drive OAuth đang kết nối" : "Sao lưu lên Drive qua Apps Script"}
+                title={isWebhookSameAsConnectedOAuth ? "Đã tắt vì trùng tài khoản Google Drive OAuth đang kết nối" : "Sao lưu Cấu hình & Nội dung Web lên Drive qua Apps Script"}
               >
-                ☁️ Sao lưu lên Drive ngay
+                ⚙️ Sao lưu Cấu hình Web
+              </button>
+              <button
+                type="button"
+                className="btn btn-ghost btn-sm"
+                onClick={() => uploadWebhookBackup("logs")}
+                disabled={busy || isWebhookSameAsConnectedOAuth}
+                title={isWebhookSameAsConnectedOAuth ? "Đã tắt vì trùng tài khoản Google Drive OAuth đang kết nối" : "Sao lưu riêng Nhật ký Logs lên Drive qua Apps Script"}
+              >
+                📜 Sao lưu Nhật ký Logs
               </button>
               <button type="button" className="btn btn-ghost btn-sm" onClick={listWebhookFiles} disabled={busy}>
                 🔄 Tải danh sách ({webhookFiles.length})
@@ -1045,42 +1175,61 @@ export default function AdminBackup() {
 
             {webhookFiles.length > 0 && (
               <div style={{ display: "grid", gap: 8 }}>
-                {webhookFiles.map((f) => (
-                  <div
-                    key={f.id}
-                    style={{
-                      display: "flex",
-                      justifyContent: "space-between",
-                      alignItems: "center",
-                      gap: 10,
-                      padding: "10px 14px",
-                      borderRadius: 12,
-                      border: "1px solid var(--glass-border)",
-                      background: "var(--glass)",
-                      flexWrap: "wrap",
-                    }}
-                  >
-                    <div>
-                      <b style={{ fontSize: ".88rem" }}>{f.name}</b>
-                      <div className="muted" style={{ fontSize: ".78rem" }}>
-                        {fmtSize(f.size)} · {f.modifiedTime ? new Date(f.modifiedTime).toLocaleString("vi-VN") : ""}
+                {webhookFiles
+                  .filter((f) => fileFilter === "all" || getFileKind(f.name) === fileFilter)
+                  .map((f) => {
+                    const kind = getFileKind(f.name);
+                    return (
+                      <div
+                        key={f.id}
+                        style={{
+                          display: "flex",
+                          justifyContent: "space-between",
+                          alignItems: "center",
+                          gap: 10,
+                          padding: "10px 14px",
+                          borderRadius: 12,
+                          border: "1px solid var(--glass-border)",
+                          background: "var(--glass)",
+                          flexWrap: "wrap",
+                        }}
+                      >
+                        <div>
+                          <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
+                            <span
+                              style={{
+                                fontSize: ".68rem",
+                                fontWeight: 700,
+                                padding: "2px 7px",
+                                borderRadius: 999,
+                                background: kind === "logs" ? "rgba(59, 130, 246, 0.18)" : "rgba(139, 92, 246, 0.18)",
+                                color: kind === "logs" ? "#60a5fa" : "#c084fc",
+                              }}
+                            >
+                              {kind === "logs" ? "📜 Logs" : "⚙️ Web"}
+                            </span>
+                            <b style={{ fontSize: ".88rem" }}>{f.name}</b>
+                          </div>
+                          <div className="muted" style={{ fontSize: ".78rem", marginTop: 2 }}>
+                            {fmtSize(f.size)} · {f.modifiedTime ? new Date(f.modifiedTime).toLocaleString("vi-VN") : ""}
+                          </div>
+                        </div>
+                        <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
+                          {f.url && (
+                            <a href={f.url} target="_blank" rel="noreferrer" className="btn btn-ghost btn-sm">
+                              Mở Drive ↗
+                            </a>
+                          )}
+                          <button type="button" className="btn btn-ghost btn-sm" onClick={() => restoreWebhookFile(f)} disabled={busy}>
+                            ↩ Khôi phục
+                          </button>
+                          <button type="button" className="btn btn-danger btn-sm" onClick={() => deleteWebhookFile(f)} disabled={busy}>
+                            Xóa
+                          </button>
+                        </div>
                       </div>
-                    </div>
-                    <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
-                      {f.url && (
-                        <a href={f.url} target="_blank" rel="noreferrer" className="btn btn-ghost btn-sm">
-                          Mở Drive ↗
-                        </a>
-                      )}
-                      <button type="button" className="btn btn-ghost btn-sm" onClick={() => restoreWebhookFile(f)} disabled={busy}>
-                        ↩ Khôi phục
-                      </button>
-                      <button type="button" className="btn btn-danger btn-sm" onClick={() => deleteWebhookFile(f)} disabled={busy}>
-                        Xóa
-                      </button>
-                    </div>
-                  </div>
-                ))}
+                    );
+                  })}
               </div>
             )}
           </div>

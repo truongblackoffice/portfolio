@@ -18,7 +18,9 @@ export async function GET(req) {
     const { searchParams } = new URL(req.url);
     const level = (searchParams.get("level") || "").trim().toLowerCase();
     const q = (searchParams.get("q") || "").trim();
-    const limit = Math.min(200, Math.max(10, parseInt(searchParams.get("limit") || "100", 10) || 100));
+    const isExport = searchParams.get("export") === "1";
+    const maxLimit = isExport ? 2000 : 200;
+    const limit = Math.min(maxLimit, Math.max(10, parseInt(searchParams.get("limit") || "100", 10) || 100));
 
     const settings = await getLogSettings(true);
 
