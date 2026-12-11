@@ -25,6 +25,7 @@ import AdminAnalytics from "@/components/AdminAnalytics";
 import AdminSecurity from "@/components/AdminSecurity";
 import AdminContact from "@/components/AdminContact";
 import AdminAppearance from "@/components/AdminAppearance";
+import AdminLogs from "@/components/AdminLogs";
 
 // [id, nhãn]
 const TABS = [
@@ -40,6 +41,7 @@ const TABS = [
   ["security", "🛡️ Bảo mật & Bảo vệ"],
   ["users", "👥 Quản lý tài khoản"],
   ["messages", "📩 Hòm thư liên hệ"],
+  ["logs", "📜 Nhật ký & Deploy"],
   ["backup", "💾 Sao lưu dữ liệu"],
 ];
 
@@ -121,6 +123,7 @@ export default function Admin() {
       {currentTab === "security" && hasPermission(user, "security") && <AdminSecurity />}
       {currentTab === "users" && hasPermission(user, "users") && <Users />}
       {currentTab === "messages" && hasPermission(user, "messages") && <Messages />}
+      {currentTab === "logs" && hasPermission(user, "logs") && <AdminLogs />}
       {currentTab === "backup" && hasPermission(user, "backup") && <AdminBackup />}
     </div>
   );

@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import mammoth from "mammoth";
 import JSZip from "jszip";
 import { verifyFirebaseRequest } from "@/lib/firebaseServerAuth";
+import { writeAppLog } from "@/lib/appLogger";
 
 export const maxDuration = 60; // Dynamic route timeout for Next.js
 
@@ -185,6 +186,12 @@ export async function POST(req) {
       requirePermission: "quizzes",
     });
     if (!authResult.ok) {
+      await writeAppLog({
+        level: "security",
+        source: "ai",
+        route: "/api/ai/quiz-generate",
+        message: `Chặn yêu cầu tạo đề AI không đủ quyền (${authResult.status})`,
+      });
       return NextResponse.json({ error: authResult.error }, { status: authResult.status });
     }
 
@@ -386,6 +393,14 @@ ${customPrompt ? `5. LƯU Ý ĐẶC BIỆT TỪ GIÁO VIÊN: ${customPrompt}` : 
       };
     });
 
+    await writeAppLog({
+      level: "audit",
+      source: "ai",
+      route: "/api/ai/quiz-generate",
+      message: `Tạo đề AI thành công (${questions.length} câu, model: ${modelUsed})`,
+      actorEmail: authResult.user.email,
+    });
+
     return NextResponse.json({
       success: true,
       modelUsed,
@@ -396,6 +411,12 @@ ${customPrompt ? `5. LƯU Ý ĐẶC BIỆT TỪ GIÁO VIÊN: ${customPrompt}` : 
     });
   } catch (err) {
     console.error("API error in quiz-generate:", err);
+    await writeAppLog({
+      level: "error",
+      source: "ai",
+      route: "/api/ai/quiz-generate",
+      message: `Lỗi tạo đề AI: ${err.message || "Unknown"}`,
+    });
     return NextResponse.json({ error: err.message || "Đã xảy ra lỗi nội bộ khi xử lý." }, { status: 500 });
   }
 }

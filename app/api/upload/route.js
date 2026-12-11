@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { createClient } from "@supabase/supabase-js";
 import { verifyFirebaseRequest } from "@/lib/firebaseServerAuth";
+import { writeAppLog } from "@/lib/appLogger";
 
 export const maxDuration = 30;
 
@@ -42,6 +43,12 @@ export async function POST(req) {
   try {
     const authResult = await verifyFirebaseRequest(req);
     if (!authResult.ok) {
+      await writeAppLog({
+        level: "security",
+        source: "upload",
+        route: "/api/upload",
+        message: `Chặn yêu cầu upload chưa xác thực (${authResult.status})`,
+      });
       return NextResponse.json({ error: authResult.error }, { status: authResult.status });
     }
     const { user } = authResult;
@@ -115,10 +122,24 @@ export async function POST(req) {
 
     if (error) {
       console.error("Supabase upload error:", error);
+      await writeAppLog({
+        level: "error",
+        source: "upload",
+        route: "/api/upload",
+        message: `Lỗi upload Supabase: ${error.message}`,
+        actorEmail: user.email,
+      });
       return NextResponse.json({ error: `Lỗi tải lên Supabase: ${error.message}` }, { status: 500 });
     }
 
     const { data: urlData } = supabaseAdmin.storage.from(bucket).getPublicUrl(storagePath);
+    await writeAppLog({
+      level: "audit",
+      source: "upload",
+      route: "/api/upload",
+      message: `Tải lên tệp ${storagePath} (${(file.size / 1024).toFixed(0)} KB)`,
+      actorEmail: user.email,
+    });
     return NextResponse.json({ url: urlData.publicUrl, path: storagePath });
   } catch (err) {
     console.error("Upload API error:", err);
