@@ -122,13 +122,54 @@ function fmtSize(bytes) {
 }
 
 const DRIVE_ACCOUNTS_KEY = "drive_oauth_accounts_v1";
+const DRIVE_TOKENS_KEY = "drive_oauth_tokens_v1";
+
+function loadSessionTokens() {
+  if (typeof window === "undefined") return {};
+  try {
+    const raw = sessionStorage.getItem(DRIVE_TOKENS_KEY);
+    const map = raw ? JSON.parse(raw) : {};
+    const now = Date.now();
+    const valid = {};
+    for (const [email, entry] of Object.entries(map || {})) {
+      if (entry?.token && entry?.expiresAt > now) {
+        valid[email] = entry;
+      }
+    }
+    return valid;
+  } catch {
+    return {};
+  }
+}
+
+function saveSessionToken(email, token, expiresInSec = 3500) {
+  if (typeof window === "undefined" || !email) return 0;
+  const expiresAt = token ? Date.now() + Math.max(60, expiresInSec - 60) * 1000 : 0;
+  try {
+    const map = loadSessionTokens();
+    if (token) {
+      map[email] = { token, expiresAt };
+    } else {
+      delete map[email];
+    }
+    sessionStorage.setItem(DRIVE_TOKENS_KEY, JSON.stringify(map));
+  } catch {}
+  return expiresAt;
+}
 
 function loadSavedAccounts() {
   if (typeof window === "undefined") return [];
   try {
     const raw = localStorage.getItem(DRIVE_ACCOUNTS_KEY);
     const arr = raw ? JSON.parse(raw) : [];
-    return Array.isArray(arr) ? arr.map((a) => ({ ...a, token: "" })) : [];
+    const tokens = loadSessionTokens();
+    return Array.isArray(arr)
+      ? arr.map((a) => ({
+          ...a,
+          token: tokens[a.email]?.token || "",
+          expiresAt: tokens[a.email]?.expiresAt || 0,
+        }))
+      : [];
   } catch {
     return [];
   }
@@ -303,26 +344,30 @@ export default function AdminBackup() {
     setBusy(true); setMsg(""); setErr("");
     try {
       const google = await loadGisScript();
-      const token = await new Promise((resolve, reject) => {
+      const authResp = await new Promise((resolve, reject) => {
         const client = google.accounts.oauth2.initTokenClient({
           client_id: clientId,
           scope: "https://www.googleapis.com/auth/drive.file",
           ...(hintEmail ? { hint: hintEmail } : {}),
           callback: (resp) => {
             if (resp?.error) reject(new Error(resp.error_description || resp.error));
-            else if (resp?.access_token) resolve(resp.access_token);
+            else if (resp?.access_token) resolve(resp);
             else reject(new Error("Không nhận được Access Token từ Google."));
           },
         });
         client.requestAccessToken({ prompt: forceAccountSelect ? "select_account" : "" });
       });
 
+      const token = authResp.access_token;
+      const expiresIn = Number(authResp.expires_in) || 3500;
       const info = await fetchDriveAccountInfo(token);
+      const expiresAt = saveSessionToken(info.email, token, expiresIn);
+
       setOauthAccounts((prev) => {
         const exists = prev.find((a) => a.email === info.email);
         const next = exists
-          ? prev.map((a) => (a.email === info.email ? { ...a, ...info, token, enabled: a.enabled !== false } : a))
-          : [{ ...info, token, enabled: true, lastBackupAt: "" }, ...prev];
+          ? prev.map((a) => (a.email === info.email ? { ...a, ...info, token, expiresAt, enabled: a.enabled !== false } : a))
+          : [{ ...info, token, expiresAt, enabled: true, lastBackupAt: "" }, ...prev];
         persistAccounts(next);
         return next;
       });
@@ -348,7 +393,8 @@ export default function AdminBackup() {
     if (target?.token && window.google?.accounts?.oauth2?.revoke) {
       try { window.google.accounts.oauth2.revoke(target.token, () => {}); } catch {}
     }
-    setOauthAccounts((prev) => prev.map((a) => (a.email === email ? { ...a, token: "" } : a)));
+    saveSessionToken(email, "", 0);
+    setOauthAccounts((prev) => prev.map((a) => (a.email === email ? { ...a, token: "", expiresAt: 0 } : a)));
     if (activeEmail === email) {
       setOauthFiles([]);
     }
