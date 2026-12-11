@@ -121,6 +121,50 @@ function fmtSize(bytes) {
   return `${(n / (1024 * 1024)).toFixed(2)} MB`;
 }
 
+const DRIVE_ACCOUNTS_KEY = "drive_oauth_accounts_v1";
+
+function loadSavedAccounts() {
+  if (typeof window === "undefined") return [];
+  try {
+    const raw = localStorage.getItem(DRIVE_ACCOUNTS_KEY);
+    const arr = raw ? JSON.parse(raw) : [];
+    return Array.isArray(arr) ? arr.map((a) => ({ ...a, token: "" })) : [];
+  } catch {
+    return [];
+  }
+}
+
+function persistAccounts(list) {
+  if (typeof window === "undefined") return;
+  try {
+    // Chỉ lưu metadata (email, tên, ảnh, bật/tắt), tuyệt đối không lưu access_token xuống localStorage
+    const safe = list.map(({ email, name, photo, enabled, lastBackupAt }) => ({
+      email,
+      name,
+      photo,
+      enabled: enabled !== false,
+      lastBackupAt: lastBackupAt || "",
+    }));
+    localStorage.setItem(DRIVE_ACCOUNTS_KEY, JSON.stringify(safe));
+  } catch {}
+}
+
+async function fetchDriveAccountInfo(accessToken) {
+  const res = await fetch(
+    "https://www.googleapis.com/drive/v3/about?fields=user(emailAddress,displayName,photoLink)",
+    { headers: { Authorization: `Bearer ${accessToken}` } }
+  );
+  const data = await res.json();
+  if (!res.ok || !data?.user?.emailAddress) {
+    throw new Error(data?.error?.message || "Không lấy được thông tin tài khoản Google Drive.");
+  }
+  return {
+    email: data.user.emailAddress,
+    name: data.user.displayName || data.user.emailAddress.split("@")[0],
+    photo: data.user.photoLink || "",
+  };
+}
+
 export default function AdminBackup() {
   const { site, refresh } = useSite();
   const [busy, setBusy] = useState(false);
@@ -137,11 +181,15 @@ export default function AdminBackup() {
     oauthClientId: site?.driveBackup?.oauthClientId || process.env.NEXT_PUBLIC_GOOGLE_DRIVE_CLIENT_ID || "",
   }));
 
-  // OAuth runtime state (chỉ giữ trong RAM của tab hiện tại)
-  const [oauthToken, setOauthToken] = useState("");
+  // OAuth multi-account state (token chỉ giữ trong RAM của tab hiện tại)
+  const [oauthAccounts, setOauthAccounts] = useState(() => loadSavedAccounts());
+  const [activeEmail, setActiveEmail] = useState("");
   const [oauthFiles, setOauthFiles] = useState([]);
   const [webhookFiles, setWebhookFiles] = useState([]);
   const [showScript, setShowScript] = useState(false);
+
+  const activeAccount = oauthAccounts.find((a) => a.email === activeEmail) || oauthAccounts.find((a) => a.token) || null;
+  const connectedEnabledAccounts = oauthAccounts.filter((a) => a.token && a.enabled !== false);
 
   // Gom toàn bộ dữ liệu để sao lưu
   const collectBackupData = async () => {
@@ -245,8 +293,8 @@ export default function AdminBackup() {
     e.target.value = "";
   };
 
-  // --- PHƯƠNG ÁN 1: GOOGLE DRIVE API (OAUTH 2.0) ---
-  const connectOAuth = async (forceAccountSelect = false) => {
+  // --- PHƯƠNG ÁN 1: GOOGLE DRIVE API (OAUTH 2.0 — HỖ TRỢ NHIỀU TÀI KHOẢN) ---
+  const connectOAuth = async (forceAccountSelect = false, hintEmail = "") => {
     const clientId = (cfg.oauthClientId || process.env.NEXT_PUBLIC_GOOGLE_DRIVE_CLIENT_ID || "").trim();
     if (!clientId) {
       setErr("Thiếu Google OAuth Client ID.");
@@ -259,25 +307,68 @@ export default function AdminBackup() {
         const client = google.accounts.oauth2.initTokenClient({
           client_id: clientId,
           scope: "https://www.googleapis.com/auth/drive.file",
+          ...(hintEmail ? { hint: hintEmail } : {}),
           callback: (resp) => {
             if (resp?.error) reject(new Error(resp.error_description || resp.error));
             else if (resp?.access_token) resolve(resp.access_token);
             else reject(new Error("Không nhận được Access Token từ Google."));
           },
         });
-        client.requestAccessToken({ prompt: forceAccountSelect ? "select_account consent" : "" });
+        client.requestAccessToken({ prompt: forceAccountSelect ? "select_account" : "" });
       });
-      setOauthToken(token);
-      setMsg("✅ Đã kết nối Google Drive thành công! Bạn có thể sao lưu hoặc tải danh sách ngay.");
-      await listOAuthFiles(token);
+
+      const info = await fetchDriveAccountInfo(token);
+      setOauthAccounts((prev) => {
+        const exists = prev.find((a) => a.email === info.email);
+        const next = exists
+          ? prev.map((a) => (a.email === info.email ? { ...a, ...info, token, enabled: a.enabled !== false } : a))
+          : [{ ...info, token, enabled: true, lastBackupAt: "" }, ...prev];
+        persistAccounts(next);
+        return next;
+      });
+      setActiveEmail(info.email);
+      setMsg(`✅ Đã kết nối Google Drive: ${info.email}`);
+      await listOAuthFiles(token, info.email);
     } catch (e) {
       setErr("Lỗi kết nối Google Drive OAuth: " + e.message);
     }
     setBusy(false);
   };
 
-  const listOAuthFiles = async (tokenOverride) => {
-    const token = tokenOverride || oauthToken;
+  const toggleAccountEnabled = (email) => {
+    setOauthAccounts((prev) => {
+      const next = prev.map((a) => (a.email === email ? { ...a, enabled: !(a.enabled !== false) } : a));
+      persistAccounts(next);
+      return next;
+    });
+  };
+
+  const disconnectAccount = (email) => {
+    const target = oauthAccounts.find((a) => a.email === email);
+    if (target?.token && window.google?.accounts?.oauth2?.revoke) {
+      try { window.google.accounts.oauth2.revoke(target.token, () => {}); } catch {}
+    }
+    setOauthAccounts((prev) => prev.map((a) => (a.email === email ? { ...a, token: "" } : a)));
+    if (activeEmail === email) {
+      setOauthFiles([]);
+    }
+    setMsg(`🔌 Đã ngắt kết nối phiên của ${email}.`);
+  };
+
+  const removeAccountFromList = (email) => {
+    if (!confirm(`Xóa tài khoản ${email} khỏi danh sách sao lưu? (File trên Drive vẫn được giữ nguyên)`)) return;
+    disconnectAccount(email);
+    setOauthAccounts((prev) => {
+      const next = prev.filter((a) => a.email !== email);
+      persistAccounts(next);
+      return next;
+    });
+    if (activeEmail === email) setActiveEmail("");
+  };
+
+  const listOAuthFiles = async (tokenOverride, emailOverride) => {
+    const token = tokenOverride || activeAccount?.token;
+    const email = emailOverride || activeAccount?.email || "";
     if (!token) return;
     setBusy(true); setErr("");
     try {
@@ -289,6 +380,7 @@ export default function AdminBackup() {
       );
       const data = await res.json();
       if (!res.ok) throw new Error(data?.error?.message || "Không tải được danh sách file trên Drive.");
+      if (email) setActiveEmail(email);
       setOauthFiles(data.files || []);
     } catch (e) {
       setErr("Lỗi đọc danh sách Drive: " + e.message);
@@ -296,31 +388,53 @@ export default function AdminBackup() {
     setBusy(false);
   };
 
-  const uploadOAuthBackup = async () => {
-    if (!oauthToken) return connectOAuth(false);
+  const uploadToSingleOAuthAccount = async (acc, backupData, filename) => {
+    const folderId = await getOrCreateDriveFolderOAuth(acc.token, cfg.folderName || "Portfolio_Backups");
+    const metadata = { name: filename, parents: [folderId], mimeType: "application/json" };
+    const form = new FormData();
+    form.append("metadata", new Blob([JSON.stringify(metadata)], { type: "application/json" }));
+    form.append("file", new Blob([JSON.stringify(backupData, null, 2)], { type: "application/json" }));
+
+    const res = await fetch(
+      "https://www.googleapis.com/upload/drive/v3/files?uploadType=multipart&fields=id,name,webViewLink",
+      {
+        method: "POST",
+        headers: { Authorization: `Bearer ${acc.token}` },
+        body: form,
+      }
+    );
+    const created = await res.json();
+    if (!res.ok) throw new Error(`${acc.email}: ${created?.error?.message || "Lỗi upload"}`);
+    return created;
+  };
+
+  const uploadOAuthBackup = async (targetAccount = null) => {
+    const targets = targetAccount ? [targetAccount] : connectedEnabledAccounts;
+    if (!targets.length) {
+      setErr("Chưa có tài khoản Google Drive nào đang kết nối và được bật sao lưu.");
+      return;
+    }
     setBusy(true); setMsg(""); setErr("");
     try {
       const backupData = await collectBackupData();
-      const folderId = await getOrCreateDriveFolderOAuth(oauthToken, cfg.folderName || "Portfolio_Backups");
       const filename = `backup_portfolio_${new Date().toISOString().replace(/[:.]/g, "-").slice(0, 19)}.json`;
-      const metadata = { name: filename, parents: [folderId], mimeType: "application/json" };
+      const nowIso = new Date().toISOString();
+      const doneEmails = [];
 
-      const form = new FormData();
-      form.append("metadata", new Blob([JSON.stringify(metadata)], { type: "application/json" }));
-      form.append("file", new Blob([JSON.stringify(backupData, null, 2)], { type: "application/json" }));
+      for (const acc of targets) {
+        if (!acc.token) continue;
+        await uploadToSingleOAuthAccount(acc, backupData, filename);
+        doneEmails.push(acc.email);
+      }
 
-      const res = await fetch(
-        "https://www.googleapis.com/upload/drive/v3/files?uploadType=multipart&fields=id,name,webViewLink",
-        {
-          method: "POST",
-          headers: { Authorization: `Bearer ${oauthToken}` },
-          body: form,
-        }
-      );
-      const created = await res.json();
-      if (!res.ok) throw new Error(created?.error?.message || "Lỗi tải bản sao lưu lên Drive.");
-      setMsg(`☁️ Đã sao lưu thành công "${created.name}" lên Google Drive!`);
-      await listOAuthFiles(oauthToken);
+      setOauthAccounts((prev) => {
+        const next = prev.map((a) => (doneEmails.includes(a.email) ? { ...a, lastBackupAt: nowIso } : a));
+        persistAccounts(next);
+        return next;
+      });
+      setMsg(`☁️ Đã sao lưu thành công "${filename}" lên ${doneEmails.length} tài khoản: ${doneEmails.join(", ")}`);
+      const viewAcc = targetAccount || activeAccount || targets[0];
+      if (viewAcc?.token) await listOAuthFiles(viewAcc.token, viewAcc.email);
     } catch (e) {
       setErr("Lỗi sao lưu Google Drive: " + e.message);
     }
@@ -328,16 +442,16 @@ export default function AdminBackup() {
   };
 
   const restoreOAuthFile = async (f) => {
-    if (!oauthToken) return;
+    if (!activeAccount?.token) return;
     setBusy(true); setMsg(""); setErr("");
     try {
       const res = await fetch(`https://www.googleapis.com/drive/v3/files/${encodeURIComponent(f.id)}?alt=media`, {
-        headers: { Authorization: `Bearer ${oauthToken}` },
+        headers: { Authorization: `Bearer ${activeAccount.token}` },
       });
       if (!res.ok) throw new Error("Không tải được nội dung file từ Drive.");
       const data = await res.json();
-      const ok = await restoreBackupData(data, f.name);
-      if (ok) setMsg(`✅ Đã khôi phục toàn bộ dữ liệu từ "${f.name}" trên Google Drive!`);
+      const ok = await restoreBackupData(data, `${f.name} (${activeAccount.email})`);
+      if (ok) setMsg(`✅ Đã khôi phục toàn bộ dữ liệu từ "${f.name}" trên ${activeAccount.email}!`);
     } catch (e) {
       setErr("Lỗi khôi phục từ Drive: " + e.message);
     }
@@ -345,16 +459,16 @@ export default function AdminBackup() {
   };
 
   const deleteOAuthFile = async (f) => {
-    if (!oauthToken || !confirm(`Xóa bản sao lưu "${f.name}" trên Google Drive?`)) return;
+    if (!activeAccount?.token || !confirm(`Xóa bản sao lưu "${f.name}" trên ${activeAccount.email}?`)) return;
     setBusy(true); setMsg(""); setErr("");
     try {
       const res = await fetch(`https://www.googleapis.com/drive/v3/files/${encodeURIComponent(f.id)}`, {
         method: "DELETE",
-        headers: { Authorization: `Bearer ${oauthToken}` },
+        headers: { Authorization: `Bearer ${activeAccount.token}` },
       });
       if (!res.ok && res.status !== 204) throw new Error("Không xóa được file trên Drive.");
-      setMsg(`🗑️ Đã xóa "${f.name}" khỏi Google Drive.`);
-      await listOAuthFiles(oauthToken);
+      setMsg(`🗑️ Đã xóa "${f.name}" khỏi ${activeAccount.email}.`);
+      await listOAuthFiles(activeAccount.token, activeAccount.email);
     } catch (e) {
       setErr("Lỗi xóa file Drive: " + e.message);
     }
@@ -538,66 +652,210 @@ export default function AdminBackup() {
         {driveTab === "oauth" && (
           <div style={{ display: "grid", gap: 14 }}>
             <div style={{ display: "flex", gap: 10, flexWrap: "wrap", alignItems: "center" }}>
-              {!oauthToken ? (
-                <button type="button" className="btn btn-primary btn-sm" onClick={() => connectOAuth(false)} disabled={busy}>
-                  🔐 Kết nối Google Drive
+              <button
+                type="button"
+                className="btn btn-primary btn-sm"
+                onClick={() => connectOAuth(oauthAccounts.length > 0)}
+                disabled={busy}
+              >
+                {oauthAccounts.length > 0 ? "➕ Thêm / Kết nối tài khoản Google" : "🔐 Kết nối Google Drive"}
+              </button>
+              {connectedEnabledAccounts.length > 0 && (
+                <button
+                  type="button"
+                  className="btn btn-primary btn-sm"
+                  onClick={() => uploadOAuthBackup(null)}
+                  disabled={busy}
+                >
+                  ☁️ Sao lưu lên {connectedEnabledAccounts.length} tài khoản đang bật
                 </button>
-              ) : (
-                <>
-                  <button type="button" className="btn btn-primary btn-sm" onClick={uploadOAuthBackup} disabled={busy}>
-                    ☁️ Sao lưu lên Drive ngay
-                  </button>
-                  <button type="button" className="btn btn-ghost btn-sm" onClick={() => listOAuthFiles()} disabled={busy}>
-                    🔄 Tải danh sách ({oauthFiles.length})
-                  </button>
-                  <button type="button" className="btn btn-ghost btn-sm" onClick={() => connectOAuth(true)} disabled={busy}>
-                    🔁 Đổi tài khoản Google khác
-                  </button>
-                </>
+              )}
+              {activeAccount?.token && (
+                <button type="button" className="btn btn-ghost btn-sm" onClick={() => listOAuthFiles()} disabled={busy}>
+                  🔄 Tải danh sách ({oauthFiles.length})
+                </button>
               )}
             </div>
+
+            {/* Danh sách tài khoản Google Drive đã kết nối (bật/tắt sao lưu & kết nối từng tài khoản) */}
+            {oauthAccounts.length > 0 && (
+              <div className="app-subbox" style={{ gap: 10 }}>
+                <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: 8 }}>
+                  <b style={{ fontSize: ".88rem" }}>👤 Danh sách tài khoản Google Drive ({oauthAccounts.length})</b>
+                  <span className="muted" style={{ fontSize: ".76rem" }}>
+                    Tích chọn để bật/tắt sao lưu đồng thời · Bấm kết nối/ngắt kết nối từng tài khoản
+                  </span>
+                </div>
+
+                <div style={{ display: "grid", gap: 8 }}>
+                  {oauthAccounts.map((acc) => {
+                    const isConnected = Boolean(acc.token);
+                    const isViewing = activeAccount?.email === acc.email;
+                    return (
+                      <div
+                        key={acc.email}
+                        style={{
+                          display: "flex",
+                          justifyContent: "space-between",
+                          alignItems: "center",
+                          gap: 12,
+                          padding: "10px 14px",
+                          borderRadius: 12,
+                          border: `1px solid ${isViewing ? "var(--primary)" : "var(--glass-border)"}`,
+                          background: isViewing ? "rgba(139, 92, 246, 0.1)" : "var(--glass)",
+                          flexWrap: "wrap",
+                        }}
+                      >
+                        <div style={{ display: "flex", alignItems: "center", gap: 10, minWidth: 220, flex: 1 }}>
+                          <input
+                            type="checkbox"
+                            checked={acc.enabled !== false}
+                            onChange={() => toggleAccountEnabled(acc.email)}
+                            title="Bật/tắt sao lưu cho tài khoản này"
+                            style={{ width: 17, height: 17, cursor: "pointer", flexShrink: 0 }}
+                          />
+                          {acc.photo ? (
+                            // eslint-disable-next-line @next/next/no-img-element
+                            <img
+                              src={acc.photo}
+                              alt={acc.name}
+                              style={{ width: 32, height: 32, borderRadius: "50%", objectFit: "cover", flexShrink: 0 }}
+                            />
+                          ) : (
+                            <span style={{ fontSize: "1.2rem" }}>👤</span>
+                          )}
+                          <div style={{ minWidth: 0 }}>
+                            <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
+                              <b style={{ fontSize: ".88rem" }}>{acc.email}</b>
+                              <span
+                                style={{
+                                  fontSize: ".68rem",
+                                  fontWeight: 700,
+                                  padding: "2px 7px",
+                                  borderRadius: 999,
+                                  background: isConnected ? "rgba(16, 185, 129, 0.18)" : "rgba(148, 163, 184, 0.18)",
+                                  color: isConnected ? "#10b981" : "var(--muted)",
+                                }}
+                              >
+                                {isConnected ? "🟢 Đang kết nối" : "⚪ Chưa kết nối"}
+                              </span>
+                              {acc.enabled === false && (
+                                <span className="muted" style={{ fontSize: ".72rem" }}>(Đã tắt sao lưu)</span>
+                              )}
+                            </div>
+                            <div className="muted" style={{ fontSize: ".76rem" }}>
+                              {acc.name}
+                              {acc.lastBackupAt ? ` · Sao lưu gần nhất: ${new Date(acc.lastBackupAt).toLocaleString("vi-VN")}` : ""}
+                            </div>
+                          </div>
+                        </div>
+
+                        <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
+                          {isConnected ? (
+                            <>
+                              <button
+                                type="button"
+                                className="btn btn-ghost btn-sm"
+                                onClick={() => listOAuthFiles(acc.token, acc.email)}
+                                disabled={busy}
+                              >
+                                📂 Xem file
+                              </button>
+                              <button
+                                type="button"
+                                className="btn btn-primary btn-sm"
+                                onClick={() => uploadOAuthBackup(acc)}
+                                disabled={busy || acc.enabled === false}
+                                title={acc.enabled === false ? "Hãy tích bật sao lưu cho tài khoản này trước" : "Sao lưu ngay lên tài khoản này"}
+                              >
+                                ☁️ Sao lưu
+                              </button>
+                              <button
+                                type="button"
+                                className="btn btn-ghost btn-sm"
+                                onClick={() => disconnectAccount(acc.email)}
+                                disabled={busy}
+                              >
+                                🔌 Ngắt kết nối
+                              </button>
+                            </>
+                          ) : (
+                            <button
+                              type="button"
+                              className="btn btn-ghost btn-sm"
+                              onClick={() => connectOAuth(false, acc.email)}
+                              disabled={busy}
+                            >
+                              🔗 Kết nối lại
+                            </button>
+                          )}
+                          <button
+                            type="button"
+                            className="btn btn-danger btn-sm"
+                            onClick={() => removeAccountFromList(acc.email)}
+                            disabled={busy}
+                            title="Gỡ khỏi danh sách"
+                            style={{ padding: "5px 9px" }}
+                          >
+                            ✕
+                          </button>
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+              </div>
+            )}
+
             <p className="muted" style={{ fontSize: ".8rem", margin: 0 }}>
               🔒 Chỉ xin quyền tối thiểu <code>drive.file</code> (chỉ tạo/đọc file backup của chính web này, không đụng dữ liệu cá nhân khác). Nhớ thêm <code>https://manhtruong.io.vn</code> vào <b>Authorized JavaScript origins</b> trên Google Cloud Console.
             </p>
 
-            {oauthFiles.length > 0 && (
+            {activeAccount?.token && (
               <div style={{ display: "grid", gap: 8 }}>
-                {oauthFiles.map((f) => (
-                  <div
-                    key={f.id}
-                    style={{
-                      display: "flex",
-                      justifyContent: "space-between",
-                      alignItems: "center",
-                      gap: 10,
-                      padding: "10px 14px",
-                      borderRadius: 12,
-                      border: "1px solid var(--glass-border)",
-                      background: "var(--glass)",
-                      flexWrap: "wrap",
-                    }}
-                  >
-                    <div>
-                      <b style={{ fontSize: ".88rem" }}>{f.name}</b>
-                      <div className="muted" style={{ fontSize: ".78rem" }}>
-                        {fmtSize(f.size)} · {f.modifiedTime ? new Date(f.modifiedTime).toLocaleString("vi-VN") : ""}
+                <div className="muted" style={{ fontSize: ".82rem", fontWeight: 600 }}>
+                  📁 Các bản sao lưu trên <b>{activeAccount.email}</b> ({oauthFiles.length} tệp):
+                </div>
+                {oauthFiles.length === 0 ? (
+                  <div className="muted" style={{ fontSize: ".84rem" }}>Chưa có bản sao lưu nào trong thư mục {cfg.folderName || "Portfolio_Backups"}.</div>
+                ) : (
+                  oauthFiles.map((f) => (
+                    <div
+                      key={f.id}
+                      style={{
+                        display: "flex",
+                        justifyContent: "space-between",
+                        alignItems: "center",
+                        gap: 10,
+                        padding: "10px 14px",
+                        borderRadius: 12,
+                        border: "1px solid var(--glass-border)",
+                        background: "var(--glass)",
+                        flexWrap: "wrap",
+                      }}
+                    >
+                      <div>
+                        <b style={{ fontSize: ".88rem" }}>{f.name}</b>
+                        <div className="muted" style={{ fontSize: ".78rem" }}>
+                          {fmtSize(f.size)} · {f.modifiedTime ? new Date(f.modifiedTime).toLocaleString("vi-VN") : ""}
+                        </div>
+                      </div>
+                      <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
+                        {f.webViewLink && (
+                          <a href={f.webViewLink} target="_blank" rel="noreferrer" className="btn btn-ghost btn-sm">
+                            Mở Drive ↗
+                          </a>
+                        )}
+                        <button type="button" className="btn btn-ghost btn-sm" onClick={() => restoreOAuthFile(f)} disabled={busy}>
+                          ↩ Khôi phục
+                        </button>
+                        <button type="button" className="btn btn-danger btn-sm" onClick={() => deleteOAuthFile(f)} disabled={busy}>
+                          Xóa
+                        </button>
                       </div>
                     </div>
-                    <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
-                      {f.webViewLink && (
-                        <a href={f.webViewLink} target="_blank" rel="noreferrer" className="btn btn-ghost btn-sm">
-                          Mở Drive ↗
-                        </a>
-                      )}
-                      <button type="button" className="btn btn-ghost btn-sm" onClick={() => restoreOAuthFile(f)} disabled={busy}>
-                        ↩ Khôi phục
-                      </button>
-                      <button type="button" className="btn btn-danger btn-sm" onClick={() => deleteOAuthFile(f)} disabled={busy}>
-                        Xóa
-                      </button>
-                    </div>
-                  </div>
-                ))}
+                  ))
+                )}
               </div>
             )}
           </div>
