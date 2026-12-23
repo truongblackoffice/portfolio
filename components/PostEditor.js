@@ -1,6 +1,7 @@
 "use client";
 import { useState, useRef } from "react";
 import ReactMarkdown from "react-markdown";
+import remarkGfm from "remark-gfm";
 import { saveItem, uploadFile, slugify, fmtDate } from "@/lib/db";
 
 const csv = (s) => s.split(",").map((x) => x.trim()).filter(Boolean);
@@ -271,7 +272,7 @@ export default function PostEditor({ item, onDone }) {
               {/* Nội dung markdown */}
               <div className="prose">
                 {f.content ? (
-                  <ReactMarkdown>{f.content}</ReactMarkdown>
+                  <ReactMarkdown remarkPlugins={[remarkGfm]}>{f.content}</ReactMarkdown>
                 ) : (
                   <span className="muted">Nội dung xem trước sẽ hiển thị ở đây khi bạn bắt đầu viết...</span>
                 )}

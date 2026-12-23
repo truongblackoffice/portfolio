@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useParams } from "next/navigation";
 import { useEffect, useState } from "react";
 import ReactMarkdown from "react-markdown";
+import remarkGfm from "remark-gfm";
 import { getItem, fmtDate, watchAuth, incrementPostViews, roleOf } from "@/lib/db";
 import useAsync from "@/lib/useAsync";
 import ShareBar from "@/components/ShareBar";
@@ -120,7 +121,7 @@ export default function PostDetail() {
           </div>
         ) : (
           <div className="prose">
-            <ReactMarkdown>{post.content}</ReactMarkdown>
+            <ReactMarkdown remarkPlugins={[remarkGfm]}>{post.content}</ReactMarkdown>
           </div>
         )}
 

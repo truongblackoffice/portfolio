@@ -1,15 +1,45 @@
 "use client";
+import Image from "next/image";
 import Link from "next/link";
 import { useParams } from "next/navigation";
 import { useEffect, useMemo, useState } from "react";
 import ReactMarkdown from "react-markdown";
-import { getItem, listItems, fmtDate, watchAuth, roleOf } from "@/lib/db";
+import remarkGfm from "remark-gfm";
+import {
+  getItem,
+  listItems,
+  fmtDate,
+  watchAuth,
+  roleOf,
+  canEdit,
+  normalizeDocAttachments,
+} from "@/lib/db";
 import { seedDocuments } from "@/lib/seed";
 import useAsync from "@/lib/useAsync";
 import { DocCard } from "@/components/Cards";
 import ShareBar from "@/components/ShareBar";
 import Comments from "@/components/Comments";
+import ScrollToTop from "@/components/ScrollToTop";
 import { trackEvent } from "@/lib/clientLogger";
+
+const OPTIMIZED_HOSTS = [
+  "firebasestorage.googleapis.com",
+  "lh3.googleusercontent.com",
+  "avatars.githubusercontent.com",
+  "images.unsplash.com",
+  "supabase.co",
+];
+
+function canOptimize(src) {
+  if (!src || typeof src !== "string") return false;
+  if (src.startsWith("/")) return true;
+  try {
+    const host = new URL(src).hostname;
+    return OPTIMIZED_HOSTS.some((h) => host === h || host.endsWith("." + h));
+  } catch {
+    return false;
+  }
+}
 
 function toAbsoluteUrl(url) {
   if (!url) return "";
@@ -47,10 +77,10 @@ function parseYouTubeEmbed(url) {
   return m ? `https://www.youtube-nocookie.com/embed/${m[1]}` : null;
 }
 
-function classifyDocument(doc) {
-  const url = String(doc?.fileUrl || "").trim();
+function classifyAttachment(att) {
+  const url = String(att?.fileUrl || "").trim();
   const cleanPath = url.split("?")[0].split("#")[0].toLowerCase();
-  const type = String(doc?.fileType || "").toUpperCase();
+  const type = String(att?.fileType || "").toUpperCase();
 
   if (parseGoogleDriveEmbed(url)) return "gdrive";
   if (parseYouTubeEmbed(url)) return "youtube";
@@ -69,7 +99,22 @@ function classifyDocument(doc) {
   return "external";
 }
 
-function GitHubReadmeViewer({ url }) {
+function fileIcon(type) {
+  const t = String(type || "").toUpperCase();
+  if (t === "PDF") return "📕";
+  if (t === "DOCX" || t === "DOC") return "📘";
+  if (t === "PPTX" || t === "PPT") return "📙";
+  if (t === "XLSX" || t === "XLS") return "📗";
+  if (t === "GITHUB") return "🐙";
+  if (t === "GOOGLE DRIVE") return "☁️";
+  if (t === "ZIP") return "🗜️";
+  if (t === "IMAGE") return "🖼️";
+  if (t === "VIDEO") return "🎬";
+  if (t === "AUDIO") return "🎧";
+  return "📄";
+}
+
+function GitHubReadmePreview({ url }) {
   const repoInfo = useMemo(() => parseGitHubRepo(url), [url]);
   const [state, setState] = useState({ loading: true, meta: null, readme: "", err: "" });
 
@@ -91,12 +136,12 @@ function GitHubReadmeViewer({ url }) {
             loading: false,
             meta,
             readme,
-            err: !meta && !readme ? "Không thể tải bản xem trước từ GitHub lúc này." : "",
+            err: !meta && !readme ? "Không thể nạp README từ GitHub lúc này." : "",
           });
         }
       } catch {
         if (!cancelled) {
-          setState({ loading: false, meta: null, readme: "", err: "Không thể kết nối GitHub API để tải README." });
+          setState({ loading: false, meta: null, readme: "", err: "Không thể kết nối GitHub API." });
         }
       }
     }
@@ -107,19 +152,8 @@ function GitHubReadmeViewer({ url }) {
   }, [repoInfo]);
 
   if (!repoInfo) return null;
-  if (state.loading) {
-    return <div className="doc-viewer-placeholder">⏳ Đang tải nội dung tài liệu trực tiếp từ GitHub ({repoInfo.owner}/{repoInfo.repo})...</div>;
-  }
-  if (state.err) {
-    return (
-      <div className="doc-viewer-placeholder">
-        <p>{state.err}</p>
-        <a href={url} target="_blank" rel="noreferrer" className="btn btn-primary btn-sm" style={{ marginTop: 10 }}>
-          Mở kho GitHub trực tiếp ↗
-        </a>
-      </div>
-    );
-  }
+  if (state.loading) return <div className="doc-viewer-placeholder">⏳ Đang tải README từ GitHub ({repoInfo.owner}/{repoInfo.repo})...</div>;
+  if (state.err) return <div className="doc-viewer-placeholder">{state.err}</div>;
 
   return (
     <div className="doc-github-preview">
@@ -128,7 +162,7 @@ function GitHubReadmeViewer({ url }) {
           <div>
             <strong>📦 {state.meta.full_name}</strong>
             {state.meta.description && (
-              <p className="muted" style={{ fontSize: ".86rem", margin: "4px 0 0" }}>
+              <p className="muted" style={{ fontSize: ".84rem", margin: "4px 0 0" }}>
                 {state.meta.description}
               </p>
             )}
@@ -137,17 +171,13 @@ function GitHubReadmeViewer({ url }) {
             {typeof state.meta.stargazers_count === "number" && (
               <span className="chip">⭐ {state.meta.stargazers_count.toLocaleString("vi-VN")}</span>
             )}
-            {typeof state.meta.forks_count === "number" && (
-              <span className="chip">🍴 {state.meta.forks_count.toLocaleString("vi-VN")}</span>
-            )}
             {state.meta.language && <span className="chip">💻 {state.meta.language}</span>}
-            {state.meta.license?.spdx_id && <span className="chip">⚖️ {state.meta.license.spdx_id}</span>}
           </div>
         </div>
       )}
-      <div className="prose doc-markdown-box">
+      <div className="prose doc-markdown-box" style={{ maxHeight: 480 }}>
         {state.readme ? (
-          <ReactMarkdown>{state.readme}</ReactMarkdown>
+          <ReactMarkdown remarkPlugins={[remarkGfm]}>{state.readme}</ReactMarkdown>
         ) : (
           <p className="muted">Kho mã nguồn này không có tệp README.md.</p>
         )}
@@ -156,47 +186,157 @@ function GitHubReadmeViewer({ url }) {
   );
 }
 
-function TextFileViewer({ url }) {
-  const [state, setState] = useState({ loading: true, text: "", err: "" });
+function SampleAttachmentPreview({ att, onClose }) {
+  const kind = classifyAttachment(att);
+  const rawUrl = att.fileUrl || "";
+  const absUrl = toAbsoluteUrl(rawUrl);
+  const [engine, setEngine] = useState(kind === "office" ? "office" : "native");
+  const [fullscreen, setFullscreen] = useState(false);
 
   useEffect(() => {
-    let cancelled = false;
-    fetch(url)
-      .then((r) => {
-        if (!r.ok) throw new Error("HTTP " + r.status);
-        return r.text();
-      })
-      .then((text) => {
-        if (!cancelled) setState({ loading: false, text, err: "" });
-      })
-      .catch(() => {
-        if (!cancelled) setState({ loading: false, text: "", err: "Không tải được nội dung văn bản trực tuyến." });
-      });
-    return () => {
-      cancelled = true;
+    if (!fullscreen) return;
+    const onKey = (e) => {
+      if (e.key === "Escape") setFullscreen(false);
     };
-  }, [url]);
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [fullscreen]);
 
-  if (state.loading) return <div className="doc-viewer-placeholder">⏳ Đang nạp nội dung tài liệu...</div>;
-  if (state.err) return <div className="doc-viewer-placeholder">{state.err}</div>;
+  const gviewSrc = `https://docs.google.com/gview?embedded=true&url=${encodeURIComponent(absUrl)}`;
+  const officeSrc = `https://view.officeapps.live.com/op/embed.aspx?src=${encodeURIComponent(absUrl)}`;
+  const gdriveSrc = parseGoogleDriveEmbed(rawUrl);
+  const youtubeSrc = parseYouTubeEmbed(rawUrl);
+
   return (
-    <div className="prose doc-markdown-box">
-      <ReactMarkdown>{state.text}</ReactMarkdown>
+    <div className={`doc-inline-preview ${fullscreen ? "is-fullscreen" : ""}`}>
+      <div className="doc-viewer-toolbar">
+        <div className="doc-viewer-toolbar-left">
+          <span className="doc-live-pill">👁️ Xem thử: {att.title}</span>
+          {kind === "pdf" && (
+            <div className="doc-engine-switch">
+              <button
+                type="button"
+                className={engine === "native" ? "active" : ""}
+                onClick={() => setEngine("native")}
+              >
+                ⚡ Trình đọc PDF
+              </button>
+              <button
+                type="button"
+                className={engine === "gview" ? "active" : ""}
+                onClick={() => setEngine("gview")}
+              >
+                🌐 Google Viewer
+              </button>
+            </div>
+          )}
+          {kind === "office" && (
+            <div className="doc-engine-switch">
+              <button
+                type="button"
+                className={engine === "office" ? "active" : ""}
+                onClick={() => setEngine("office")}
+              >
+                📊 Office Viewer
+              </button>
+              <button
+                type="button"
+                className={engine === "gview" ? "active" : ""}
+                onClick={() => setEngine("gview")}
+              >
+                🌐 Google Viewer
+              </button>
+            </div>
+          )}
+        </div>
+
+        <div className="doc-viewer-toolbar-right">
+          <button
+            type="button"
+            className="btn btn-ghost btn-sm"
+            onClick={() => setFullscreen((v) => !v)}
+          >
+            {fullscreen ? "✕ Thu nhỏ" : "⛶ Toàn màn hình"}
+          </button>
+          <a href={rawUrl} target="_blank" rel="noreferrer" className="btn btn-ghost btn-sm">
+            ↗ Mở tab riêng
+          </a>
+          <button type="button" className="btn btn-ghost btn-sm" onClick={onClose}>
+            Đóng xem thử
+          </button>
+        </div>
+      </div>
+
+      <div className="doc-inline-stage">
+        {kind === "pdf" && (
+          <iframe
+            key={engine}
+            src={engine === "gview" ? gviewSrc : `${rawUrl}#view=FitH`}
+            title={att.title}
+            className="doc-inline-iframe"
+          />
+        )}
+        {kind === "office" && (
+          <iframe
+            key={engine}
+            src={engine === "gview" ? gviewSrc : officeSrc}
+            title={att.title}
+            className="doc-inline-iframe"
+          />
+        )}
+        {kind === "gdrive" && gdriveSrc && (
+          <iframe src={gdriveSrc} title={att.title} className="doc-inline-iframe" allow="autoplay" />
+        )}
+        {kind === "youtube" && youtubeSrc && (
+          <iframe
+            src={youtubeSrc}
+            title={att.title}
+            className="doc-inline-iframe"
+            allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
+            allowFullScreen
+          />
+        )}
+        {kind === "github" && <GitHubReadmePreview url={rawUrl} />}
+        {kind === "image" && (
+          <div className="doc-image-stage">
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img src={rawUrl} alt={att.title} style={{ maxWidth: "100%", borderRadius: 10 }} />
+          </div>
+        )}
+        {kind === "video" && (
+          <div className="doc-media-stage">
+            <video src={rawUrl} controls style={{ width: "100%", maxHeight: 520, borderRadius: 10 }} />
+          </div>
+        )}
+        {kind === "audio" && (
+          <div className="doc-media-stage" style={{ padding: 28 }}>
+            <audio src={rawUrl} controls style={{ width: "min(500px, 100%)" }} />
+          </div>
+        )}
+        {(kind === "external" || kind === "text") && (
+          <div className="doc-viewer-placeholder" style={{ minHeight: 200 }}>
+            <p className="muted" style={{ marginBottom: 12 }}>
+              Tệp này phù hợp để mở ở tab riêng hoặc tải trực tiếp về máy.
+            </p>
+            <a href={rawUrl} target="_blank" rel="noreferrer" className="btn btn-primary btn-sm">
+              ↗ Mở liên kết tệp
+            </a>
+          </div>
+        )}
+      </div>
     </div>
   );
 }
 
-export default function DocumentViewerPage() {
+export default function DocumentDetailPage() {
   const { id } = useParams();
   const [currentUser, setCurrentUser] = useState(undefined);
-  const [engine, setEngine] = useState("auto"); // "auto" | "native" | "gview" | "office"
-  const [expanded, setExpanded] = useState(false);
-  const [imgZoom, setImgZoom] = useState(100);
+  const [openPreviewId, setOpenPreviewId] = useState(null);
 
   useEffect(() => watchAuth(setCurrentUser), []);
 
   const seedFallback = useMemo(
-    () => (seedDocuments || []).find((d) => d.id === id) || null,
+    () => (seedDocuments || []).find((d) => d.id === id || d.slug === id) || null,
     [id]
   );
 
@@ -223,38 +363,27 @@ export default function DocumentViewerPage() {
         trackEvent({
           level: "info",
           source: "document",
-          route: `/documents/${docItem.id}`,
-          message: `Xem trực tuyến tài liệu: "${docItem.title}"`,
-          meta: { docId: docItem.id, fileType: docItem.fileType },
+          route: `/documents/${docItem.slug || docItem.id}`,
+          message: `Đọc tổng quan tài liệu: "${docItem.title}"`,
+          meta: { docId: docItem.id },
         });
       }
     } catch {}
-  }, [docItem?.id, docItem?.title, docItem?.fileType]);
+  }, [docItem?.id, docItem?.slug, docItem?.title]);
 
-  // Đóng chế độ toàn khung khi bấm phím Escape
-  useEffect(() => {
-    if (!expanded) return;
-    const onKey = (e) => {
-      if (e.key === "Escape") setExpanded(false);
-    };
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-  }, [expanded]);
+  if (loading && !docItem) return <div className="empty">Đang tải tài liệu...</div>;
 
-  if (loading && !docItem) {
-    return <div className="container section empty">Đang tải tài liệu...</div>;
-  }
-
-  if (!loading && !docItem) {
+  const isStaff = canEdit(currentUser);
+  if (!loading && (!docItem || (docItem.published === false && !isStaff))) {
     return (
       <div className="container section">
-        <div className="empty glass" style={{ padding: 36, borderRadius: 20 }}>
+        <div className="empty">
           <h2>Không tìm thấy tài liệu</h2>
           <p className="muted" style={{ margin: "12px 0 20px" }}>
-            Tài liệu này có thể đã được gỡ bỏ hoặc đường dẫn không chính xác.
+            Tài liệu có thể đang ở chế độ nháp, đã bị xóa hoặc không tồn tại.
           </p>
           <Link href="/documents" className="btn btn-primary btn-sm">
-            ← Quay lại Thư viện tài liệu
+            ← Quay lại danh sách tài liệu
           </Link>
         </div>
       </div>
@@ -263,79 +392,211 @@ export default function DocumentViewerPage() {
 
   const isAdmin = roleOf(currentUser) === "admin";
   const isLocked = Boolean(docItem.membersOnly && !currentUser);
-  const kind = classifyDocument(docItem);
-  const rawUrl = docItem.fileUrl || "";
-  const absUrl = toAbsoluteUrl(rawUrl);
-  const isLocalFile = rawUrl.startsWith("/");
-
-  const activeEngine =
-    engine !== "auto"
-      ? engine
-      : kind === "pdf"
-        ? "native"
-        : kind === "office"
-          ? "office"
-          : "native";
-
-  const gviewSrc = `https://docs.google.com/gview?embedded=true&url=${encodeURIComponent(absUrl)}`;
-  const officeSrc = `https://view.officeapps.live.com/op/embed.aspx?src=${encodeURIComponent(absUrl)}`;
-  const gdriveSrc = parseGoogleDriveEmbed(rawUrl);
-  const youtubeSrc = parseYouTubeEmbed(rawUrl);
+  const attachments = normalizeDocAttachments(docItem);
 
   const relatedDocs = (allDocs || [])
-    .filter((d) => d.id !== docItem.id && (!docItem.category || d.category === docItem.category))
+    .filter(
+      (d) =>
+        d.id !== docItem.id &&
+        d.published !== false &&
+        (!docItem.category || d.category === docItem.category)
+    )
     .slice(0, 3);
-
-  const handlePrintPdf = () => {
-    if (!isLocalFile) {
-      window.open(rawUrl, "_blank", "noopener,noreferrer");
-      return;
-    }
-    const frame = document.getElementById("doc-inline-frame");
-    try {
-      if (frame?.contentWindow) {
-        frame.contentWindow.focus();
-        frame.contentWindow.print();
-        return;
-      }
-    } catch {}
-    window.open(rawUrl, "_blank", "noopener,noreferrer");
-  };
 
   return (
     <div className="container section">
-      <div className="doc-detail-head glass reveal">
-        <div className="doc-detail-topbar">
-          <Link href="/documents" className="muted" style={{ fontSize: ".9rem", fontWeight: 600 }}>
-            ← Thư viện tài liệu
+      <article className="article glass reveal" style={{ padding: "36px 32px" }}>
+        <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 10, flexWrap: "wrap" }}>
+          <Link href="/documents" className="muted" style={{ fontSize: ".9rem" }}>
+            ← Tất cả tài liệu
           </Link>
-          <div className="meta" style={{ margin: 0 }}>
-            {docItem.membersOnly && <span className="badge draft">🔒 Thành viên</span>}
-            {docItem.category && <span className="badge">{docItem.category}</span>}
-            <span className="chip" style={{ pointerEvents: "none" }}>
-              📄 {docItem.fileType || "TÀI LIỆU"}
-              {docItem.size ? ` · ${docItem.size}` : ""}
-            </span>
-            {docItem.version && <span>v{docItem.version}</span>}
+          <div style={{ display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap" }}>
+            {docItem.published === false && <span className="badge draft">📝 Bản nháp</span>}
+            {!isLocked && attachments.length > 0 && (
+              <a href="#sample-files" className="chip" style={{ textDecoration: "none" }}>
+                📎 {attachments.length} tệp tài liệu mẫu ↓
+              </a>
+            )}
+            {isStaff && (
+              <Link href="/admin" className="chip" style={{ textDecoration: "none" }}>
+                ✏️ Quản trị tài liệu
+              </Link>
+            )}
           </div>
         </div>
 
-        <h1 className="doc-detail-title">{docItem.title}</h1>
+        {/* Ảnh bìa tài liệu nếu có (đồng bộ với trang Bài viết) */}
+        {docItem.cover && (
+          <div
+            style={{
+              height: "clamp(220px, 35vw, 380px)",
+              width: "100%",
+              overflow: "hidden",
+              borderRadius: 16,
+              marginTop: 18,
+              border: "1px solid var(--glass-border)",
+              position: "relative",
+            }}
+          >
+            <Image
+              src={docItem.cover}
+              alt={docItem.title || "Ảnh bìa tài liệu"}
+              fill
+              priority
+              sizes="(max-width: 1024px) 100vw, 860px"
+              style={{ width: "100%", height: "100%", objectFit: "cover" }}
+              unoptimized={!canOptimize(docItem.cover)}
+            />
+          </div>
+        )}
 
-        <div className="meta muted" style={{ marginBottom: 14, fontSize: ".86rem" }}>
+        <h1 style={{ marginTop: docItem.cover ? 24 : 16, fontSize: "clamp(2rem, 4vw, 2.7rem)" }}>
+          {docItem.title}
+        </h1>
+
+        <div
+          className="meta muted"
+          style={{
+            display: "flex",
+            gap: 14,
+            flexWrap: "wrap",
+            alignItems: "center",
+            margin: "14px 0 24px",
+            fontSize: ".88rem",
+          }}
+        >
+          {docItem.membersOnly && <span className="badge draft">🔒 Dành cho thành viên</span>}
+          {docItem.category && <span>{docItem.category}</span>}
           {docItem.author && (
             <span>
-              Nguồn / Biên soạn: <b>{docItem.author}</b>
+              · Nguồn / Tác giả: <b>{docItem.author}</b>
             </span>
           )}
-          {docItem.createdAt ? <span>· Cập nhật: {fmtDate(docItem.createdAt)}</span> : null}
-          <span>· 👁️ Đọc trực tuyến không cần tải về</span>
+          {docItem.version && <span>· Phiên bản v{docItem.version}</span>}
+          {docItem.readTime && <span>· {docItem.readTime}</span>}
+          {attachments.length > 0 && <span>· 📎 {attachments.length} tệp mẫu</span>}
+          {docItem.createdAt ? <span>· {fmtDate(docItem.createdAt)}</span> : null}
         </div>
 
-        {docItem.description && <p className="muted doc-detail-desc">{docItem.description}</p>}
+        {docItem.description && (
+          <p
+            className="muted"
+            style={{
+              fontSize: "1.08rem",
+              fontStyle: "italic",
+              borderLeft: "3px solid var(--accent)",
+              paddingLeft: 14,
+              marginBottom: 26,
+            }}
+          >
+            {docItem.description}
+          </p>
+        )}
 
+        {isLocked ? (
+          <div className="glass" style={{ padding: 32, textAlign: "center", borderRadius: 16, margin: "24px 0" }}>
+            <div style={{ fontSize: "2.4rem", marginBottom: 12 }}>🔒</div>
+            <h3 style={{ marginBottom: 10 }}>Tài liệu dành riêng cho thành viên</h3>
+            <p className="muted" style={{ maxWidth: 440, margin: "0 auto 20px" }}>
+              Bạn cần đăng nhập tài khoản để đọc toàn bộ bài tổng quan và tải các tệp tài liệu mẫu đính kèm.
+            </p>
+            <Link
+              href={`/login?from=${encodeURIComponent(`/documents/${docItem.slug || docItem.id}`)}`}
+              className="btn btn-primary"
+            >
+              Đăng nhập hoặc Đăng ký
+            </Link>
+          </div>
+        ) : (
+          <>
+            {/* PHẦN CHÍNH: NỘI DUNG TỔNG QUAN TÀI LIỆU (MARKDOWN GIỐNG BÀI VIẾT) */}
+            {docItem.content && docItem.content.trim() ? (
+              <div className="prose">
+                <ReactMarkdown remarkPlugins={[remarkGfm]}>{docItem.content}</ReactMarkdown>
+              </div>
+            ) : (
+              <div className="prose">
+                <p>
+                  Tài liệu này đi kèm {attachments.length > 0 ? `${attachments.length} tệp tài liệu mẫu bên dưới` : "thông tin tham khảo"}. Bạn có thể bấm <b>Xem thử tệp</b> để đọc trực tiếp hoặc <b>Tải về</b> phục vụ học tập.
+                </p>
+              </div>
+            )}
+
+            {/* KHỐI TỆP TÀI LIỆU MẪU & ĐÍNH KÈM */}
+            {attachments.length > 0 && (
+              <section id="sample-files" className="doc-samples-box">
+                <div className="doc-samples-head">
+                  <div>
+                    <h2 style={{ fontSize: "1.22rem", margin: 0 }}>
+                      📎 Tệp tài liệu mẫu &amp; Đính kèm ({attachments.length})
+                    </h2>
+                    <p className="muted" style={{ fontSize: ".84rem", margin: "4px 0 0" }}>
+                      Xem thử trực tiếp ngay trên trang hoặc tải tệp mẫu về máy để in ấn và lưu trữ.
+                    </p>
+                  </div>
+                </div>
+
+                <div className="doc-samples-list">
+                  {attachments.map((att, idx) => {
+                    const attKey = att.id || `att-${idx}`;
+                    const isOpen = openPreviewId === attKey;
+                    const isLocal = att.fileUrl.startsWith("/");
+                    const isLinkOnly = ["GITHUB", "LINK", "GOOGLE DRIVE"].includes(att.fileType);
+
+                    return (
+                      <div key={attKey} className={`doc-sample-card ${isOpen ? "open" : ""}`}>
+                        <div className="doc-sample-row">
+                          <div className="doc-sample-info">
+                            <span className="doc-sample-icon" aria-hidden="true">
+                              {fileIcon(att.fileType)}
+                            </span>
+                            <div>
+                              <div className="doc-sample-title">{att.title}</div>
+                              <div className="muted" style={{ fontSize: ".79rem" }}>
+                                Định dạng: <b>{att.fileType}</b>
+                                {att.size ? ` · Dung lượng: ${att.size}` : ""}
+                              </div>
+                            </div>
+                          </div>
+
+                          <div className="doc-sample-actions">
+                            <button
+                              type="button"
+                              className={`btn btn-sm ${isOpen ? "btn-primary" : "btn-ghost"}`}
+                              onClick={() => setOpenPreviewId(isOpen ? null : attKey)}
+                            >
+                              {isOpen ? "▲ Ẩn xem thử" : "👁️ Xem thử tệp"}
+                            </button>
+                            <a
+                              href={att.fileUrl}
+                              download={isLocal ? "" : undefined}
+                              target={isLocal ? undefined : "_blank"}
+                              rel="noreferrer"
+                              className="btn btn-primary btn-sm"
+                            >
+                              {isLinkOnly && !isLocal ? "↗ Mở nguồn mẫu" : "⬇ Tải tệp mẫu"}
+                            </a>
+                          </div>
+                        </div>
+
+                        {isOpen && (
+                          <SampleAttachmentPreview
+                            att={att}
+                            onClose={() => setOpenPreviewId(null)}
+                          />
+                        )}
+                      </div>
+                    );
+                  })}
+                </div>
+              </section>
+            )}
+          </>
+        )}
+
+        {/* Thanh thẻ Tags */}
         {(docItem.tags || []).length > 0 && (
-          <div className="chips" style={{ marginTop: 14 }}>
+          <div className="chips" style={{ marginTop: 32, paddingTop: 20, borderTop: "1px solid var(--glass-border)" }}>
             {docItem.tags.map((t) => (
               <span className="chip" key={t}>
                 #{t}
@@ -343,212 +604,19 @@ export default function DocumentViewerPage() {
             ))}
           </div>
         )}
-      </div>
 
-      {/* KHUNG XEM TÀI LIỆU TRỰC TUYẾN */}
-      {isLocked ? (
-        <div className="glass reveal" style={{ padding: 36, textAlign: "center", borderRadius: 20, marginTop: 20 }}>
-          <div style={{ fontSize: "2.6rem", marginBottom: 10 }}>🔒</div>
-          <h3 style={{ marginBottom: 8 }}>Tài liệu dành riêng cho Thành viên</h3>
-          <p className="muted" style={{ maxWidth: 460, margin: "0 auto 20px" }}>
-            Vui lòng đăng nhập tài khoản để xem trực tuyến toàn bộ nội dung hoặc tải tài liệu này về máy.
-          </p>
-          <Link href={`/login?from=${encodeURIComponent(`/documents/${docItem.id}`)}`} className="btn btn-primary">
-            Đăng nhập để xem ngay
-          </Link>
-        </div>
-      ) : (
-        <div className={`doc-viewer-shell glass ${expanded ? "is-fullscreen" : ""}`}>
-          <div className="doc-viewer-toolbar">
-            <div className="doc-viewer-toolbar-left">
-              <span className="doc-live-pill">🟢 Xem trực tuyến</span>
-
-              {kind === "pdf" && (
-                <div className="doc-engine-switch" role="group" aria-label="Chọn trình đọc PDF">
-                  <button
-                    type="button"
-                    className={activeEngine === "native" ? "active" : ""}
-                    onClick={() => setEngine("native")}
-                  >
-                    ⚡ Trình đọc nhanh
-                  </button>
-                  <button
-                    type="button"
-                    className={activeEngine === "gview" ? "active" : ""}
-                    onClick={() => setEngine("gview")}
-                  >
-                    🌐 Google Viewer (Mobile)
-                  </button>
-                </div>
-              )}
-
-              {kind === "office" && (
-                <div className="doc-engine-switch" role="group" aria-label="Chọn trình đọc Office">
-                  <button
-                    type="button"
-                    className={activeEngine === "office" ? "active" : ""}
-                    onClick={() => setEngine("office")}
-                  >
-                    📊 Microsoft Office Viewer
-                  </button>
-                  <button
-                    type="button"
-                    className={activeEngine === "gview" ? "active" : ""}
-                    onClick={() => setEngine("gview")}
-                  >
-                    🌐 Google Docs Viewer
-                  </button>
-                </div>
-              )}
-
-              {kind === "image" && (
-                <div className="doc-engine-switch">
-                  <button type="button" onClick={() => setImgZoom((z) => Math.max(50, z - 25))}>
-                    ➖
-                  </button>
-                  <span style={{ padding: "4px 10px", fontSize: ".8rem", fontWeight: 700 }}>{imgZoom}%</span>
-                  <button type="button" onClick={() => setImgZoom((z) => Math.min(250, z + 25))}>
-                    ➕
-                  </button>
-                  <button type="button" onClick={() => setImgZoom(100)}>
-                    100%
-                  </button>
-                </div>
-              )}
-            </div>
-
-            <div className="doc-viewer-toolbar-right">
-              {kind === "pdf" && isLocalFile && (
-                <button type="button" className="btn btn-ghost btn-sm" onClick={handlePrintPdf}>
-                  🖨️ In nhanh
-                </button>
-              )}
-              <button
-                type="button"
-                className="btn btn-ghost btn-sm"
-                onClick={() => setExpanded((v) => !v)}
-                title={expanded ? "Thu nhỏ khung đọc (Esc)" : "Mở rộng toàn màn hình"}
-              >
-                {expanded ? "✕ Thu nhỏ" : "⛶ Toàn màn hình"}
-              </button>
-              <a
-                href={rawUrl}
-                target="_blank"
-                rel="noreferrer"
-                className="btn btn-ghost btn-sm"
-              >
-                ↗ Mở tab riêng
-              </a>
-              <a
-                href={rawUrl}
-                download={isLocalFile ? "" : undefined}
-                target={isLocalFile ? undefined : "_blank"}
-                rel="noreferrer"
-                className="btn btn-primary btn-sm"
-              >
-                ⬇ Tải về{docItem.size && docItem.size !== "Open Source" ? ` (${docItem.size})` : ""}
-              </a>
-            </div>
-          </div>
-
-          <div className="doc-viewer-stage">
-            {kind === "pdf" && (
-              <iframe
-                id="doc-inline-frame"
-                key={activeEngine}
-                src={activeEngine === "gview" ? gviewSrc : `${rawUrl}#view=FitH`}
-                title={docItem.title}
-                className="doc-viewer-iframe"
-              />
-            )}
-
-            {kind === "office" && (
-              <iframe
-                id="doc-inline-frame"
-                key={activeEngine}
-                src={activeEngine === "gview" ? gviewSrc : officeSrc}
-                title={docItem.title}
-                className="doc-viewer-iframe"
-              />
-            )}
-
-            {kind === "gdrive" && gdriveSrc && (
-              <iframe
-                id="doc-inline-frame"
-                src={gdriveSrc}
-                title={docItem.title}
-                className="doc-viewer-iframe"
-                allow="autoplay"
-              />
-            )}
-
-            {kind === "youtube" && youtubeSrc && (
-              <iframe
-                id="doc-inline-frame"
-                src={youtubeSrc}
-                title={docItem.title}
-                className="doc-viewer-iframe"
-                allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
-                allowFullScreen
-              />
-            )}
-
-            {kind === "github" && <GitHubReadmeViewer url={rawUrl} />}
-
-            {kind === "text" && <TextFileViewer url={rawUrl} />}
-
-            {kind === "image" && (
-              <div className="doc-image-stage">
-                {/* eslint-disable-next-line @next/next/no-img-element */}
-                <img
-                  src={rawUrl}
-                  alt={docItem.title}
-                  style={{ width: `${imgZoom}%`, maxWidth: "none", borderRadius: 10 }}
-                />
-              </div>
-            )}
-
-            {kind === "video" && (
-              <div className="doc-media-stage">
-                <video src={rawUrl} controls style={{ width: "100%", maxHeight: "76vh", borderRadius: 12 }} />
-              </div>
-            )}
-
-            {kind === "audio" && (
-              <div className="doc-media-stage" style={{ padding: 40 }}>
-                <audio src={rawUrl} controls style={{ width: "min(560px, 100%)" }} />
-              </div>
-            )}
-
-            {kind === "external" && (
-              <div className="doc-viewer-placeholder">
-                <div style={{ fontSize: "2.5rem", marginBottom: 10 }}>📦</div>
-                <h3 style={{ marginBottom: 8 }}>Định dạng tệp nén hoặc liên kết ngoài ({docItem.fileType || "LINK"})</h3>
-                <p className="muted" style={{ maxWidth: 500, margin: "0 auto 18px" }}>
-                  Định dạng này không hỗ trợ nhúng trực tiếp trong khung trang để đảm bảo bảo mật của trang nguồn. Bạn có thể mở xem ở tab mới hoặc tải về máy bên dưới.
-                </p>
-                <div style={{ display: "flex", gap: 10, justifyContent: "center", flexWrap: "wrap" }}>
-                  <a href={rawUrl} target="_blank" rel="noreferrer" className="btn btn-primary btn-sm">
-                    ↗ Mở liên kết tài liệu
-                  </a>
-                </div>
-              </div>
-            )}
-          </div>
-        </div>
-      )}
-
-      {/* CHIA SẺ & BÌNH LUẬN THẢO LUẬN TÀI LIỆU */}
-      <div className="glass" style={{ padding: "22px 28px", borderRadius: 20, marginTop: 22 }}>
+        {/* Thanh chia sẻ mạng xã hội */}
         <ShareBar title={docItem.title} />
-        <Comments postId={`doc_${docItem.id}`} currentUser={currentUser} isAdmin={isAdmin} />
-      </div>
 
-      {/* TÀI LIỆU CÙNG DANH MỤC */}
+        {/* Khu vực bình luận tương tác */}
+        <Comments postId={`doc_${docItem.id}`} currentUser={currentUser} isAdmin={isAdmin} />
+      </article>
+
+      {/* Tài liệu liên quan cùng danh mục */}
       {relatedDocs.length > 0 && (
-        <section style={{ marginTop: 36 }}>
+        <section style={{ maxWidth: 960, margin: "36px auto 0" }}>
           <div className="section-head" style={{ marginBottom: 16 }}>
-            <h2 style={{ fontSize: "1.4rem", margin: 0 }}>📚 Tài liệu liên quan</h2>
+            <h2 style={{ fontSize: "1.35rem", margin: 0 }}>📚 Tài liệu cùng chủ đề</h2>
             <Link href="/documents" className="muted" style={{ fontSize: ".88rem", fontWeight: 600 }}>
               Xem tất cả →
             </Link>
@@ -560,6 +628,8 @@ export default function DocumentViewerPage() {
           </div>
         </section>
       )}
+
+      <ScrollToTop />
     </div>
   );
 }

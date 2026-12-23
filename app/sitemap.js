@@ -101,9 +101,9 @@ export default async function sitemap() {
     }
   }
 
-  const existingDocIds = new Set(docs.map((d) => d.id));
+  const existingDocIds = new Set(docs.map((d) => d.slug || d.id));
   for (const d of seedDocuments || []) {
-    if (!d.membersOnly && !existingDocIds.has(d.id)) {
+    if (!d.membersOnly && d.published !== false && !existingDocIds.has(d.slug || d.id)) {
       docs.push(d);
     }
   }
@@ -136,9 +136,9 @@ export default async function sitemap() {
     }));
 
   const docRoutes = docs
-    .filter((d) => d && !d._deleted && d.id)
+    .filter((d) => d && !d._deleted && d.published !== false && (d.slug || d.id))
     .map((d) => ({
-      url: `${baseUrl}/documents/${d.id}`,
+      url: `${baseUrl}/documents/${d.slug || d.id}`,
       lastModified: d.createdAt ? new Date(d.createdAt) : now,
       changeFrequency: "monthly",
       priority: 0.78,

@@ -4,7 +4,7 @@ import { useRouter } from "next/navigation";
 import {
   watchAuth, login, logout, loginWithGoogle, authMessage, listItems, saveItem, removeItem,
   isDemo, DEMO_EMAIL, DEMO_PASSWORD, slugify, fmtDate, roleOf, canEdit, ROLES, migrateAccess,
-  hasPermission,
+  hasPermission, normalizeDocAttachments,
 } from "@/lib/db";
 import useAsync from "@/lib/useAsync";
 
@@ -243,33 +243,55 @@ function Docs() {
   if (edit) return <DocEditor item={edit} onDone={() => { setEdit(null); reload(); }} />;
   return (
     <>
-      <button className="btn btn-primary" id="new-doc" style={{ marginBottom: 20 }} onClick={() => setEdit({ title: "", description: "", category: "", tags: [], fileUrl: "", fileType: "PDF", size: "", membersOnly: false })}>
-        + Thêm tài liệu mới
+      <button
+        className="btn btn-primary"
+        id="new-doc"
+        style={{ marginBottom: 20 }}
+        onClick={() =>
+          setEdit({
+            title: "",
+            slug: "",
+            description: "",
+            content: "",
+            cover: "",
+            category: "",
+            tags: [],
+            attachments: [],
+            version: "1.0",
+            published: true,
+            membersOnly: false,
+          })
+        }
+      >
+        + Thêm tài liệu mới (Soạn thảo Tổng quan &amp; Đính kèm tệp mẫu)
       </button>
-      {(data || []).map((d) => (
-        <div className="row glass" key={d.id}>
-          <div>
-            <b>{d.title}</b>
-            {d.membersOnly && <> <span className="badge draft">🔒 Chỉ thành viên</span></>}
-            <div className="muted" style={{ fontSize: ".8rem" }}>
-              {d.category} · {d.fileType} {d.version ? `· v${d.version}` : ""} · {fmtDate(d.createdAt)}
+      {(data || []).map((d) => {
+        const sampleCount = normalizeDocAttachments(d).length;
+        const isPub = d.published !== false;
+        return (
+          <div className="row glass" key={d.id}>
+            <div>
+              <b>{d.title}</b>{" "}
+              <span className={`badge ${isPub ? "" : "draft"}`}>{isPub ? "Đã đăng" : "Nháp"}</span>{" "}
+              {d.membersOnly && <span className="badge draft">🔒 Chỉ thành viên</span>}
+              <div className="muted" style={{ fontSize: ".8rem" }}>
+                {d.category || "Chưa phân loại"}
+                {d.author ? ` · Tác giả: ${d.author}` : ""}
+                {sampleCount > 0 ? ` · 📎 ${sampleCount} tệp mẫu` : " · 📝 Bài tổng quan"}
+                {d.version ? ` · v${d.version}` : ""} · {fmtDate(d.createdAt)}
+              </div>
+            </div>
+            <div className="actions">
+              <a href={`/documents/${d.slug || d.id}`} target="_blank" rel="noreferrer" className="btn btn-ghost btn-sm" title="Mở trang xem tổng quan tài liệu">
+                Xem bài ↗
+              </a>
+              <button className="btn btn-ghost btn-sm" onClick={() => setEdit(d)}>Sửa</button>
+              <button className="btn btn-danger btn-sm" onClick={async () => { if (confirm("Xóa tài liệu này?")) { await removeItem("documents", d.id); reload(); } }}>Xóa</button>
             </div>
           </div>
-          <div className="actions">
-            <a href={`/documents/${d.id}`} target="_blank" rel="noreferrer" className="btn btn-ghost btn-sm" title="Mở trang xem trực tuyến">
-              Xem trang ↗
-            </a>
-            {d.fileUrl && (
-              <a href={d.fileUrl} target="_blank" rel="noreferrer" className="btn btn-ghost btn-sm" title="Mở liên kết file gốc">
-                Tệp gốc ↗
-              </a>
-            )}
-            <button className="btn btn-ghost btn-sm" onClick={() => setEdit(d)}>Sửa</button>
-            <button className="btn btn-danger btn-sm" onClick={async () => { if (confirm("Xóa tài liệu này?")) { await removeItem("documents", d.id); reload(); } }}>Xóa</button>
-          </div>
-        </div>
-      ))}
-      {(!data || data.length === 0) && <div className="empty">Chưa có tài liệu nào. Bấm nút &quot;+ Thêm tài liệu mới&quot; để chia sẻ file đầu tiên!</div>}
+        );
+      })}
+      {(!data || data.length === 0) && <div className="empty">Chưa có tài liệu nào. Bấm nút &quot;+ Thêm tài liệu mới&quot; để chia sẻ tài liệu đầu tiên!</div>}
     </>
   );
 }

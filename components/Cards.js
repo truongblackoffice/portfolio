@@ -2,7 +2,7 @@
 import Image from "next/image";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { fmtDate } from "@/lib/db";
+import { fmtDate, normalizeDocAttachments } from "@/lib/db";
 import { renderIcon } from "@/lib/presets";
 import CustomSelect from "@/components/CustomSelect";
 
@@ -58,8 +58,11 @@ export function PostCard({ p }) {
 export function DocCard({ d }) {
   const router = useRouter();
   const isPreview = !d?.id || d.id === "preview-id";
-  const detailHref = isPreview ? "#" : `/documents/${d.id}`;
-  const isLocalFile = typeof d?.fileUrl === "string" && d.fileUrl.startsWith("/");
+  const slugOrId = d?.slug || d?.id;
+  const detailHref = isPreview ? "#" : `/documents/${slugOrId}`;
+  const samples = normalizeDocAttachments(d);
+  const primarySample = samples[0] || null;
+  const isLocalFile = typeof primarySample?.fileUrl === "string" && primarySample.fileUrl.startsWith("/");
 
   const handleCardClick = (e) => {
     if (isPreview || e.target.closest("a, button")) return;
@@ -70,7 +73,11 @@ export function DocCard({ d }) {
     <div
       className="card glass reveal"
       onClick={handleCardClick}
-      style={{ cursor: isPreview ? "default" : "pointer" }}
+      style={{
+        cursor: isPreview ? "default" : "pointer",
+        padding: d.cover ? 0 : 26,
+        overflow: "hidden",
+      }}
       role={isPreview ? undefined : "link"}
       tabIndex={isPreview ? undefined : 0}
       onKeyDown={(e) => {
@@ -78,52 +85,71 @@ export function DocCard({ d }) {
           router.push(detailHref);
         }
       }}
-      title={isPreview ? undefined : "Bấm để xem trực tuyến tài liệu mà chưa cần tải về"}
+      title={isPreview ? undefined : "Bấm để đọc bài tổng quan & xem tệp tài liệu mẫu"}
     >
-      <div className="meta">
-        {d.membersOnly && <span>🔒 Thành viên</span>}
-        <span>{d.category}</span>
-        <span>{d.fileType}{d.size ? ` · ${d.size}` : ""}</span>
-        {d.version && <span>· v{d.version}</span>}
-        <span>· {fmtDate(d.createdAt)}</span>
-      </div>
-      <h3>
-        {isPreview ? (
-          d.title
-        ) : (
-          <Link href={detailHref} style={{ color: "inherit", textDecoration: "none" }} className="hover-underline">
-            {d.title}
-          </Link>
-        )}
-      </h3>
-      {d.author && <div className="muted" style={{ fontSize: ".82rem" }}>Nguồn/Tác giả: <b>{d.author}</b></div>}
-      <p className="muted grow">{d.description}</p>
-      <div className="chips">{(d.tags || []).map((t) => <span className="chip" key={t}>#{t}</span>)}</div>
-      <div style={{ display: "flex", gap: 8, flexWrap: "wrap", marginTop: 6 }}>
-        {isPreview ? (
-          <span className="btn btn-primary btn-sm">👁️ Xem trực tuyến</span>
-        ) : (
-          <Link className="btn btn-primary btn-sm" href={detailHref}>
-            👁️ Xem trực tuyến
-          </Link>
-        )}
-        {d.fileUrl && (
-          d.membersOnly && !isPreview ? (
-            <Link className="btn btn-ghost btn-sm" href={detailHref}>
-              🔒 Tải về
-            </Link>
+      {d.cover && (
+        <div style={{ height: 160, width: "100%", overflow: "hidden", position: "relative" }}>
+          <Image
+            src={d.cover}
+            alt={d.title || "Ảnh bìa tài liệu"}
+            fill
+            sizes="(max-width: 768px) 100vw, (max-width: 1200px) 50vw, 33vw"
+            style={{ objectFit: "cover", transition: ".3s" }}
+            unoptimized={!canOptimize(d.cover)}
+          />
+        </div>
+      )}
+      <div style={{ padding: d.cover ? 20 : 0, display: "flex", flexDirection: "column", gap: 10, flex: 1 }}>
+        <div className="meta">
+          {d.membersOnly && <span>🔒 Thành viên</span>}
+          {d.category && <span>{d.category}</span>}
+          {samples.length > 1 ? (
+            <span>· 📎 {samples.length} tệp mẫu</span>
+          ) : primarySample ? (
+            <span>· {primarySample.fileType}{primarySample.size ? ` · ${primarySample.size}` : ""}</span>
+          ) : null}
+          {d.readTime && <span>· {d.readTime}</span>}
+          {d.version && <span>· v{d.version}</span>}
+          <span>· {fmtDate(d.createdAt)}</span>
+        </div>
+        <h3 style={{ fontSize: "1.18rem" }}>
+          {isPreview ? (
+            d.title
           ) : (
-            <a
-              className="btn btn-ghost btn-sm"
-              href={d.fileUrl}
-              download={isLocalFile ? "" : undefined}
-              target={isLocalFile ? undefined : "_blank"}
-              rel="noreferrer"
-            >
-              ⬇ Tải về
-            </a>
-          )
-        )}
+            <Link href={detailHref} style={{ color: "inherit", textDecoration: "none" }} className="hover-underline">
+              {d.title}
+            </Link>
+          )}
+        </h3>
+        {d.author && <div className="muted" style={{ fontSize: ".82rem" }}>Nguồn/Tác giả: <b>{d.author}</b></div>}
+        <p className="muted grow" style={{ fontSize: ".92rem" }}>{d.description}</p>
+        <div className="chips">{(d.tags || []).map((t) => <span className="chip" key={t}>#{t}</span>)}</div>
+        <div style={{ display: "flex", gap: 8, flexWrap: "wrap", marginTop: 6 }}>
+          {isPreview ? (
+            <span className="btn btn-primary btn-sm">📖 Xem tổng quan</span>
+          ) : (
+            <Link className="btn btn-primary btn-sm" href={detailHref}>
+              📖 Xem tổng quan
+            </Link>
+          )}
+          {primarySample && (
+            d.membersOnly && !isPreview ? (
+              <Link className="btn btn-ghost btn-sm" href={detailHref}>
+                🔒 Tệp mẫu
+              </Link>
+            ) : (
+              <a
+                className="btn btn-ghost btn-sm"
+                href={primarySample.fileUrl}
+                download={isLocalFile ? "" : undefined}
+                target={isLocalFile ? undefined : "_blank"}
+                rel="noreferrer"
+              >
+                ⬇ Tệp mẫu{samples.length > 1 ? ` (${samples.length})` : ""}
+              </a>
+            )
+          )}
+        </div>
       </div>
     </div>
   );

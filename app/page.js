@@ -26,10 +26,10 @@ const defaultTechStack = [
 const initialHomeData = {
   profile: seedProfile,
   posts: (seedPosts || []).filter((p) => p.published).slice(0, 3),
-  docs: (seedDocuments || []).slice(0, 3),
+  docs: (seedDocuments || []).filter((d) => d.published !== false).slice(0, 3),
   quizCount: 3,
   postCount: (seedPosts || []).length,
-  docCount: (seedDocuments || []).length,
+  docCount: (seedDocuments || []).filter((d) => d.published !== false).length,
 };
 
 export default function Home() {
@@ -45,10 +45,10 @@ export default function Home() {
       return {
         profile: profile || seedProfile,
         posts: (posts || []).filter((p) => p.published).slice(0, 3),
-        docs: (docs || []).slice(0, 3),
+        docs: (docs || []).filter((d) => d.published !== false).slice(0, 3),
         quizCount: (quizzes || []).filter((q) => q.published).length || 3,
         postCount: (posts || []).filter((p) => p.published).length || (seedPosts || []).length,
-        docCount: (docs || []).length || (seedDocuments || []).length,
+        docCount: (docs || []).filter((d) => d.published !== false).length || (seedDocuments || []).length,
       };
     },
     [],

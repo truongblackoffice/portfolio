@@ -15,43 +15,12 @@ const nextConfig = {
   async headers() {
     return [
       {
-        source: "/api/:path*",
-        headers: [
-          {
-            key: "Content-Security-Policy",
-            value: "default-src 'none'; frame-ancestors 'none'",
-          },
-        ],
-      },
-      {
-        source: "/docs/:path*",
-        headers: [
-          {
-            key: "X-Frame-Options",
-            value: "SAMEORIGIN",
-          },
-          {
-            key: "Content-Disposition",
-            value: "inline",
-          },
-          {
-            key: "Content-Security-Policy",
-            value: "default-src 'self'; object-src 'self'; style-src 'self' 'unsafe-inline'; frame-ancestors 'self'",
-          },
-        ],
-      },
-      {
-        source: "/((?!docs/).*)",
+        source: "/:path*",
         headers: [
           {
             key: "X-Frame-Options",
             value: "DENY",
           },
-        ],
-      },
-      {
-        source: "/:path*",
-        headers: [
           {
             key: "Permissions-Policy",
             value: "camera=(), microphone=(), geolocation=()",
@@ -75,6 +44,33 @@ const nextConfig = {
           {
             key: "Referrer-Policy",
             value: "strict-origin-when-cross-origin",
+          },
+        ],
+      },
+      {
+        source: "/api/:path*",
+        headers: [
+          {
+            key: "Content-Security-Policy",
+            value: "default-src 'none'; frame-ancestors 'none'",
+          },
+        ],
+      },
+      // Đặt cuối cùng để ghi đè X-Frame-Options thành SAMEORIGIN riêng cho các tệp mẫu trong /docs/*
+      {
+        source: "/docs/:path*",
+        headers: [
+          {
+            key: "X-Frame-Options",
+            value: "SAMEORIGIN",
+          },
+          {
+            key: "Content-Disposition",
+            value: "inline",
+          },
+          {
+            key: "Content-Security-Policy",
+            value: "default-src 'self'; object-src 'self'; style-src 'self' 'unsafe-inline'; frame-ancestors 'self'",
           },
         ],
       },

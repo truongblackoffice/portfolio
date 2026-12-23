@@ -8,12 +8,13 @@ import { DocCard, Filters, applyFilters } from "@/components/Cards";
 export default function Documents() {
   const { data } = useAsync(() => listItems("documents"), [], "documents_list", seedDocuments || []);
   const [q, setQ] = useState(""); const [cat, setCat] = useState(""); const [tag, setTag] = useState("");
-  const list = data ? applyFilters(data, q, cat, tag) : [];
+  const publishedDocs = data ? data.filter((d) => d.published !== false) : null;
+  const list = publishedDocs ? applyFilters(publishedDocs, q, cat, tag) : [];
 
   return (
     <div className="container section">
       <h1 className="gradient-text" style={{ fontSize: "2.6rem", marginBottom: 24 }}>Thư viện tài liệu</h1>
-      {data && <Filters items={data} query={q} setQuery={setQ} cat={cat} setCat={setCat} tag={tag} setTag={setTag} />}
+      {publishedDocs && <Filters items={publishedDocs} query={q} setQuery={setQ} cat={cat} setCat={setCat} tag={tag} setTag={setTag} />}
       {!data ? (
         <div className="grid">
           {[1, 2, 3].map((n) => (
