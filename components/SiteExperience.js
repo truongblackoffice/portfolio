@@ -67,10 +67,13 @@ export default function SiteExperience() {
     s1.src = `https://www.googletagmanager.com/gtag/js?id=${encodeURIComponent(gaId)}`;
     document.head.appendChild(s1);
 
-    const s2 = document.createElement("script");
-    s2.id = "site-ga4-init";
-    s2.textContent = `window.dataLayer=window.dataLayer||[];function gtag(){dataLayer.push(arguments);}gtag('js',new Date());gtag('config','${gaId}');`;
-    document.head.appendChild(s2);
+    window.dataLayer = window.dataLayer || [];
+    function gtag(...args) {
+      window.dataLayer.push(args);
+    }
+    window.gtag = window.gtag || gtag;
+    window.gtag("js", new Date());
+    window.gtag("config", gaId);
   }, [site.gaMeasurementId]);
 
   if (!mounted) return null;
