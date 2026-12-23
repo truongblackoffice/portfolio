@@ -17,8 +17,9 @@ export function proxy(request) {
     "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com",
     "font-src 'self' data: https://fonts.gstatic.com",
     "img-src 'self' data: blob: https:",
-    "connect-src 'self' https://*.googleapis.com https://*.firebaseio.com wss://*.firebaseio.com https://*.firebaseapp.com https://*.supabase.co https://api.iconify.design https://api.simplesvg.com https://api.unisvg.com https://www.google-analytics.com https://region1.google-analytics.com https://accounts.google.com https://cloudflareinsights.com",
-    "frame-src 'self' https://accounts.google.com https://*.firebaseapp.com https://*.web.app",
+    "media-src 'self' blob: https://*.supabase.co https://firebasestorage.googleapis.com",
+    "connect-src 'self' https://*.googleapis.com https://*.firebaseio.com wss://*.firebaseio.com https://*.firebaseapp.com https://*.supabase.co https://api.iconify.design https://api.simplesvg.com https://api.unisvg.com https://www.google-analytics.com https://region1.google-analytics.com https://accounts.google.com https://cloudflareinsights.com https://api.github.com https://raw.githubusercontent.com",
+    "frame-src 'self' blob: https://accounts.google.com https://*.firebaseapp.com https://*.web.app https://*.supabase.co https://firebasestorage.googleapis.com https://drive.google.com https://docs.google.com https://view.officeapps.live.com https://www.youtube.com https://www.youtube-nocookie.com",
     "worker-src 'self' blob:",
   ].join("; ");
 

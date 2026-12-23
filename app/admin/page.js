@@ -256,9 +256,12 @@ function Docs() {
             </div>
           </div>
           <div className="actions">
+            <a href={`/documents/${d.id}`} target="_blank" rel="noreferrer" className="btn btn-ghost btn-sm" title="Mở trang xem trực tuyến">
+              Xem trang ↗
+            </a>
             {d.fileUrl && (
-              <a href={d.fileUrl} target="_blank" rel="noreferrer" className="btn btn-ghost btn-sm" title="Mở liên kết file">
-                Mở tệp ↗
+              <a href={d.fileUrl} target="_blank" rel="noreferrer" className="btn btn-ghost btn-sm" title="Mở liên kết file gốc">
+                Tệp gốc ↗
               </a>
             )}
             <button className="btn btn-ghost btn-sm" onClick={() => setEdit(d)}>Sửa</button>

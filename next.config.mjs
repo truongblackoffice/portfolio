@@ -24,12 +24,34 @@ const nextConfig = {
         ],
       },
       {
-        source: "/:path*",
+        source: "/docs/:path*",
+        headers: [
+          {
+            key: "X-Frame-Options",
+            value: "SAMEORIGIN",
+          },
+          {
+            key: "Content-Disposition",
+            value: "inline",
+          },
+          {
+            key: "Content-Security-Policy",
+            value: "default-src 'self'; object-src 'self'; style-src 'self' 'unsafe-inline'; frame-ancestors 'self'",
+          },
+        ],
+      },
+      {
+        source: "/((?!docs/).*)",
         headers: [
           {
             key: "X-Frame-Options",
             value: "DENY",
           },
+        ],
+      },
+      {
+        source: "/:path*",
+        headers: [
           {
             key: "Permissions-Policy",
             value: "camera=(), microphone=(), geolocation=()",

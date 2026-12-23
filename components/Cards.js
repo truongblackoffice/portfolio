@@ -56,8 +56,30 @@ export function PostCard({ p }) {
 }
 
 export function DocCard({ d }) {
+  const router = useRouter();
+  const isPreview = !d?.id || d.id === "preview-id";
+  const detailHref = isPreview ? "#" : `/documents/${d.id}`;
+  const isLocalFile = typeof d?.fileUrl === "string" && d.fileUrl.startsWith("/");
+
+  const handleCardClick = (e) => {
+    if (isPreview || e.target.closest("a, button")) return;
+    router.push(detailHref);
+  };
+
   return (
-    <div className="card glass reveal">
+    <div
+      className="card glass reveal"
+      onClick={handleCardClick}
+      style={{ cursor: isPreview ? "default" : "pointer" }}
+      role={isPreview ? undefined : "link"}
+      tabIndex={isPreview ? undefined : 0}
+      onKeyDown={(e) => {
+        if (!isPreview && (e.key === "Enter" || e.key === " ") && !e.target.closest("a, button")) {
+          router.push(detailHref);
+        }
+      }}
+      title={isPreview ? undefined : "Bấm để xem trực tuyến tài liệu mà chưa cần tải về"}
+    >
       <div className="meta">
         {d.membersOnly && <span>🔒 Thành viên</span>}
         <span>{d.category}</span>
@@ -65,13 +87,44 @@ export function DocCard({ d }) {
         {d.version && <span>· v{d.version}</span>}
         <span>· {fmtDate(d.createdAt)}</span>
       </div>
-      <h3>{d.title}</h3>
+      <h3>
+        {isPreview ? (
+          d.title
+        ) : (
+          <Link href={detailHref} style={{ color: "inherit", textDecoration: "none" }} className="hover-underline">
+            {d.title}
+          </Link>
+        )}
+      </h3>
       {d.author && <div className="muted" style={{ fontSize: ".82rem" }}>Nguồn/Tác giả: <b>{d.author}</b></div>}
       <p className="muted grow">{d.description}</p>
       <div className="chips">{(d.tags || []).map((t) => <span className="chip" key={t}>#{t}</span>)}</div>
-      <a className="btn btn-primary btn-sm" href={d.fileUrl} target="_blank" rel="noreferrer" style={{ alignSelf: "flex-start", marginTop: 6 }}>
-        Mở / Tải về ↗
-      </a>
+      <div style={{ display: "flex", gap: 8, flexWrap: "wrap", marginTop: 6 }}>
+        {isPreview ? (
+          <span className="btn btn-primary btn-sm">👁️ Xem trực tuyến</span>
+        ) : (
+          <Link className="btn btn-primary btn-sm" href={detailHref}>
+            👁️ Xem trực tuyến
+          </Link>
+        )}
+        {d.fileUrl && (
+          d.membersOnly && !isPreview ? (
+            <Link className="btn btn-ghost btn-sm" href={detailHref}>
+              🔒 Tải về
+            </Link>
+          ) : (
+            <a
+              className="btn btn-ghost btn-sm"
+              href={d.fileUrl}
+              download={isLocalFile ? "" : undefined}
+              target={isLocalFile ? undefined : "_blank"}
+              rel="noreferrer"
+            >
+              ⬇ Tải về
+            </a>
+          )
+        )}
+      </div>
     </div>
   );
 }

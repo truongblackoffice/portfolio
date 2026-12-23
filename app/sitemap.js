@@ -1,4 +1,4 @@
-import { seedPosts } from "@/lib/seed";
+import { seedPosts, seedDocuments } from "@/lib/seed";
 
 const PROJECT_ID = process.env.NEXT_PUBLIC_FIREBASE_PROJECT_ID || "";
 
@@ -53,6 +53,7 @@ async function fetchPublicCollection(collectionId, filters = []) {
         slug: fromFsValue(fields.slug),
         published: fromFsValue(fields.published),
         createdAt: fromFsValue(fields.createdAt),
+        _deleted: fromFsValue(fields._deleted),
       };
     });
 }
@@ -73,16 +74,19 @@ export default async function sitemap() {
   ];
 
   let posts = [];
+  let docs = [];
   let quizzes = [];
   let topics = [];
 
   try {
-    const [fetchedPosts, fetchedQuizzes, fetchedTopics] = await Promise.all([
+    const [fetchedPosts, fetchedDocs, fetchedQuizzes, fetchedTopics] = await Promise.all([
       fetchPublicCollection("posts", [["published", true], ["membersOnly", false]]),
+      fetchPublicCollection("documents", [["membersOnly", false]]),
       fetchPublicCollection("quizzes", [["published", true], ["membersOnly", false]]),
       fetchPublicCollection("quizTopics"),
     ]);
     posts = fetchedPosts || [];
+    docs = fetchedDocs || [];
     quizzes = fetchedQuizzes || [];
     topics = fetchedTopics || [];
   } catch {
@@ -97,8 +101,15 @@ export default async function sitemap() {
     }
   }
 
+  const existingDocIds = new Set(docs.map((d) => d.id));
+  for (const d of seedDocuments || []) {
+    if (!d.membersOnly && !existingDocIds.has(d.id)) {
+      docs.push(d);
+    }
+  }
+
   const postRoutes = posts
-    .filter((p) => p && p.published !== false)
+    .filter((p) => p && !p._deleted && p.published !== false)
     .map((p) => ({
       url: `${baseUrl}/blog/${p.slug || p.id}`,
       lastModified: p.createdAt ? new Date(p.createdAt) : now,
@@ -124,5 +135,14 @@ export default async function sitemap() {
       priority: 0.8,
     }));
 
-  return [...staticRoutes, ...postRoutes, ...quizRoutes, ...topicRoutes];
+  const docRoutes = docs
+    .filter((d) => d && !d._deleted && d.id)
+    .map((d) => ({
+      url: `${baseUrl}/documents/${d.id}`,
+      lastModified: d.createdAt ? new Date(d.createdAt) : now,
+      changeFrequency: "monthly",
+      priority: 0.78,
+    }));
+
+  return [...staticRoutes, ...postRoutes, ...docRoutes, ...quizRoutes, ...topicRoutes];
 }
