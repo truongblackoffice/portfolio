@@ -172,7 +172,19 @@ function LoginForm() {
           </button>
         </form>
 
-        <p className="muted" style={{ marginTop: 18, fontSize: ".85rem", textAlign: "center" }}>
+        <p className="muted" style={{ marginTop: 14, fontSize: ".78rem", textAlign: "center", lineHeight: 1.55 }}>
+          Bằng việc tiếp tục, bạn đồng ý với{" "}
+          <Link href="/terms" className="gradient-text" style={{ fontWeight: 600 }}>
+            Điều khoản sử dụng
+          </Link>{" "}
+          và{" "}
+          <Link href="/privacy" className="gradient-text" style={{ fontWeight: 600 }}>
+            Chính sách bảo mật
+          </Link>
+          .
+        </p>
+
+        <p className="muted" style={{ marginTop: 12, fontSize: ".85rem", textAlign: "center" }}>
           <Link href={backHref} className="gradient-text">
             {backLabel}
           </Link>

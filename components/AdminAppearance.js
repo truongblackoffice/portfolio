@@ -714,6 +714,76 @@ export default function AdminAppearance() {
               <input type="checkbox" checked={f.footerShowSocial !== false} onChange={setField("footerShowSocial")} />
               <span>Hiển thị cột Kênh kết nối ở Footer</span>
             </label>
+            <label className="quiz-check app-toggle-card">
+              <input
+                type="checkbox"
+                checked={f.legalConfig?.showFooterLegal !== false}
+                onChange={setNested("legalConfig", "showFooterLegal")}
+              />
+              <span>Hiển thị Chính sách bảo mật &amp; Điều khoản ở Footer</span>
+            </label>
+          </div>
+
+          <h3 className="app-appear-sec">🛡️ Chính sách bảo mật &amp; Điều khoản sử dụng (/privacy, /terms)</h3>
+          <div className="app-subbox">
+            <div className="app-appear-3col">
+              <div className="field" style={{ marginBottom: 0 }}>
+                <label>Đơn vị vận hành / Chủ sở hữu</label>
+                <input
+                  value={f.legalConfig?.ownerName || ""}
+                  onChange={setNested("legalConfig", "ownerName")}
+                  placeholder="Nguyễn Mạnh Trường"
+                />
+              </div>
+              <div className="field" style={{ marginBottom: 0 }}>
+                <label>Email liên hệ bảo mật &amp; pháp lý</label>
+                <input
+                  type="email"
+                  value={f.legalConfig?.contactEmail || ""}
+                  onChange={setNested("legalConfig", "contactEmail")}
+                  placeholder="pcrongvang@gmail.com"
+                />
+              </div>
+              <div className="field" style={{ marginBottom: 0 }}>
+                <label>Ngày cập nhật hiệu lực</label>
+                <input
+                  value={f.legalConfig?.updatedAt || ""}
+                  onChange={setNested("legalConfig", "updatedAt")}
+                  placeholder="23/12/2026"
+                />
+              </div>
+            </div>
+            <div className="app-appear-2col">
+              <div className="field" style={{ marginBottom: 0 }}>
+                <label>Ghi chú bổ sung trang Chính sách bảo mật (tùy chọn)</label>
+                <textarea
+                  rows={2}
+                  value={f.legalConfig?.privacyExtraNote || ""}
+                  onChange={setNested("legalConfig", "privacyExtraNote")}
+                  placeholder="Điều khoản bảo mật bổ sung riêng của website (để trống nếu dùng mẫu chuẩn)..."
+                />
+              </div>
+              <div className="field" style={{ marginBottom: 0 }}>
+                <label>Ghi chú bổ sung trang Điều khoản sử dụng (tùy chọn)</label>
+                <textarea
+                  rows={2}
+                  value={f.legalConfig?.termsExtraNote || ""}
+                  onChange={setNested("legalConfig", "termsExtraNote")}
+                  placeholder="Quy định sử dụng bổ sung riêng của website (để trống nếu dùng mẫu chuẩn)..."
+                />
+              </div>
+            </div>
+            <div style={{ display: "flex", gap: 10, flexWrap: "wrap", alignItems: "center" }}>
+              <a href="/privacy" target="_blank" rel="noreferrer" className="btn btn-ghost btn-sm">
+                🛡️ Xem trang /privacy ↗
+              </a>
+              <a href="/terms" target="_blank" rel="noreferrer" className="btn btn-ghost btn-sm">
+                📜 Xem trang /terms ↗
+              </a>
+              <span className="muted" style={{ fontSize: ".8rem" }}>
+                Dùng 2 đường dẫn này để điền vào Google Cloud OAuth Consent Screen.
+              </span>
+            </div>
           </div>
         </div>
       )}

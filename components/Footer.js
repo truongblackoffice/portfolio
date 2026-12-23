@@ -6,6 +6,7 @@ export default function Footer() {
   const { site } = useSite();
   const showLinks = site.footerShowLinks !== false;
   const showSocial = site.footerShowSocial !== false;
+  const showLegal = site.legalConfig?.showFooterLegal !== false;
   const navVis = site.navVisibility || {};
 
   const quickLinks = [
@@ -28,7 +29,16 @@ export default function Footer() {
   if (!showLinks && !showSocial && !site.footerTagline) {
     return (
       <footer className="footer">
-        <div className="container">© {site.footerText}</div>
+        <div className="container footer-bottom" style={{ paddingTop: 0 }}>
+          <span>© {site.footerText}</span>
+          {showLegal && (
+            <div className="footer-legal-links">
+              <Link href="/privacy">Chính sách bảo mật</Link>
+              <span aria-hidden="true">·</span>
+              <Link href="/terms">Điều khoản sử dụng</Link>
+            </div>
+          )}
+        </div>
       </footer>
     );
   }
@@ -77,6 +87,13 @@ export default function Footer() {
 
         <div className="footer-bottom">
           <span>© {site.footerText}</span>
+          {showLegal && (
+            <div className="footer-legal-links">
+              <Link href="/privacy">Chính sách bảo mật</Link>
+              <span aria-hidden="true">·</span>
+              <Link href="/terms">Điều khoản sử dụng</Link>
+            </div>
+          )}
         </div>
       </div>
     </footer>
